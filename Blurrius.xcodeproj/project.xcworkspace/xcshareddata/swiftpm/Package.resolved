@@ -1,0 +1,24 @@
+{
+  "originHash" : "9d3121d6ec878499393d918b3844d314c6f667b59489cfc49cd594b10b3bf6ce",
+  "pins" : [
+    {
+      "identity" : "mrpkgupdater",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/MexelRobi/MRPKGUpdater.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "7b304f8167df10e1ae75c9aa887725f6e2e2d935"
+      }
+    },
+    {
+      "identity" : "skylightwindow",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Lakr233/SkyLightWindow",
+      "state" : {
+        "revision" : "b7bd99f62a0673a99bed4bfd31098ca1dcdd10eb",
+        "version" : "1.0.0"
+      }
+    }
+  ],
+  "version" : 3
+}

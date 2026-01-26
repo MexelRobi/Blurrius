@@ -1,0 +1,56 @@
+{
+  "fill" : "system-dark",
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "image-name" : "scribble.line.svg",
+          "name" : "scribble.line",
+          "position" : {
+            "scale" : 40,
+            "translation-in-points" : [
+              16.786254350913737,
+              215.18979540162275
+            ]
+          }
+        },
+        {
+          "image-name" : "eye.round.svg",
+          "name" : "eye.round",
+          "position" : {
+            "scale" : 25,
+            "translation-in-points" : [
+              260.3,
+              16.097902649884304
+            ]
+          }
+        },
+        {
+          "image-name" : "eye.round.svg",
+          "name" : "eye.round",
+          "position" : {
+            "scale" : 25,
+            "translation-in-points" : [
+              -161.75460891222247,
+              -125.72500000000002
+            ]
+          }
+        }
+      ],
+      "name" : "Face",
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [
+      "macOS"
+    ]
+  }
+}
