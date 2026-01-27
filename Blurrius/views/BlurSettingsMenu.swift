@@ -258,7 +258,12 @@ struct BlurSettingsMenu: View {
                         }
                     }
                     .cardStyle(cornerRadius: 30)
+                    
+                    ByeByeWidget()
+                        .cardStyle(cornerRadius: 30)
                 }
+                
+                
                 
                 // MARK: MARK: More Settings
                 VStack(alignment: .leading, spacing: 12) {
