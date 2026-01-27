@@ -1,10 +1,16 @@
 import Cocoa
+import Quartz
 import SwiftUI
 import SkyLightWindow
 
 /// Manages a persistent overlay window on all connected displays. The windows are created once and reused.
 /// After the countdown finishes, the SwiftUI content is cleared and mouse events are let through.
 final class LockOverlayManager {
+    // Global event tap to block all input while overlay is active
+    private var eventTap: CFMachPort? = nil
+    private var eventTapRunLoopSource: CFRunLoopSource? = nil
+
+    private var hasFinished: Bool = false
     private var overlayWindows: [CGDirectDisplayID: BorderlessWindow] = [:]
     private var isShowing: Bool = false
     private var lastDuration: Int = 0
@@ -20,6 +26,7 @@ final class LockOverlayManager {
     }
 
     deinit {
+        stopBlockingInput()
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -28,6 +35,8 @@ final class LockOverlayManager {
     func show(duration: Int) {
         let screens = NSScreen.screens
         isShowing = true
+        hasFinished = false
+        startBlockingInput()
         lastDuration = duration
         // Ensure a window exists and is sized for every screen
         for screen in screens {
@@ -37,6 +46,8 @@ final class LockOverlayManager {
             // Mount the SwiftUI view. It will show/hide its content internally.
             window.contentView = NSHostingView(rootView: LockOverlayView(duration: duration) { [weak self] in
                 DispatchQueue.main.async {
+                    self?.hasFinished = true
+                    self?.stopBlockingInput()
                     // When finished, allow mouse events to pass through but keep the view mounted
                     self?.overlayWindows[displayID]?.ignoresMouseEvents = true
                 }
@@ -55,12 +66,117 @@ final class LockOverlayManager {
     /// Clears the content but keeps the windows alive for reuse. Also lets mouse events pass through.
     func hide() {
         isShowing = false
+        hasFinished = true
+        stopBlockingInput()
         for (_, window) in overlayWindows {
             window.ignoresMouseEvents = true
         }
     }
 
-    // MARK: - Private
+    // MARK: - Input blocking via CGEventTap
+    private func startBlockingInput() {
+        // If already installed, do nothing
+        if eventTap != nil { return }
+
+        // Build the event mask in smaller chunks to avoid type-checker blowups
+        func eventMaskBit(_ type: CGEventType) -> CGEventMask {
+            return 1 << type.rawValue
+        }
+
+        let mouseButtons: CGEventMask =
+            eventMaskBit(.leftMouseDown) |
+            eventMaskBit(.leftMouseUp) |
+            eventMaskBit(.rightMouseDown) |
+            eventMaskBit(.rightMouseUp) |
+            eventMaskBit(.otherMouseDown) |
+            eventMaskBit(.otherMouseUp)
+
+        let mouseMovement: CGEventMask =
+            eventMaskBit(.mouseMoved) |
+            eventMaskBit(.leftMouseDragged) |
+            eventMaskBit(.rightMouseDragged) |
+            eventMaskBit(.otherMouseDragged) |
+            eventMaskBit(.scrollWheel)
+
+        let keyboard: CGEventMask =
+            eventMaskBit(.keyDown) |
+            eventMaskBit(.keyUp) |
+            eventMaskBit(.flagsChanged)
+
+        let mask: CGEventMask = mouseButtons | mouseMovement | keyboard
+
+        let callback: CGEventTapCallBack = { _, type, event, userInfo in
+            // If the tap is disabled by timeout or user input, re-enable it
+            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                if let userInfo {
+                    let tap = Unmanaged<CFMachPort>.fromOpaque(userInfo).takeUnretainedValue()
+                    CGEvent.tapEnable(tap: tap, enable: true)
+                }
+                return Unmanaged.passUnretained(event)
+            }
+            // Swallow all events by returning nil
+            return nil
+        }
+
+        // Create the event tap. We pass the tap itself back through userInfo so the callback can re-enable it.
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: mask,
+            callback: callback,
+            userInfo: nil
+        ) else {
+            // Could not create tap (likely missing accessibility permission)
+            return
+        }
+
+        eventTap = tap
+
+        // Now that we have the tap, re-create the run loop source and enable using this tap.
+        let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        eventTapRunLoopSource = runLoopSource
+        CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+    }
+
+    private func stopBlockingInput() {
+        if let source = eventTapRunLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+            eventTapRunLoopSource = nil
+        }
+        if let tap = eventTap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+            eventTap = nil
+        }
+    }
+
+    @objc private func handleScreenParametersChanged() {
+        let screens = NSScreen.screens
+        // Ensure a window for every current screen and update frames
+        for screen in screens {
+            let displayID = Self.displayID(for: screen)
+            let window = ensureWindow(for: screen)
+            window.setFrame(screen.frame, display: true)
+            window.setFrameAutosaveName("") // ensure no autosave interferes
+
+            if isShowing && !hasFinished {
+                // Mount content and show if currently showing and not finished
+                window.contentView = NSHostingView(rootView: LockOverlayView(duration: lastDuration) { [weak self] in
+                    DispatchQueue.main.async {
+                        self?.hasFinished = true
+                        self?.stopBlockingInput()
+                        self?.overlayWindows[displayID]?.ignoresMouseEvents = true
+                    }
+                })
+                window.ignoresMouseEvents = false
+                window.makeKeyAndOrderFront(nil)
+            }
+        }
+        // Remove windows for displays that are gone
+        removeWindowsForDisconnectedDisplays()
+    }
 
     @discardableResult
     private func ensureWindow(for screen: NSScreen) -> BorderlessWindow {
@@ -92,30 +208,6 @@ final class LockOverlayManager {
 
         overlayWindows[displayID] = w
         return w
-    }
-
-    @objc private func handleScreenParametersChanged() {
-        let screens = NSScreen.screens
-        // Ensure a window for every current screen and update frames
-        for screen in screens {
-            let displayID = Self.displayID(for: screen)
-            let window = ensureWindow(for: screen)
-            window.setFrame(screen.frame, display: true)
-            window.setFrameAutosaveName("") // ensure no autosave interferes
-
-            if isShowing {
-                // Mount content and show if currently showing
-                window.contentView = NSHostingView(rootView: LockOverlayView(duration: lastDuration) { [weak self] in
-                    DispatchQueue.main.async {
-                        self?.overlayWindows[displayID]?.ignoresMouseEvents = true
-                    }
-                })
-                window.ignoresMouseEvents = false
-                window.makeKeyAndOrderFront(nil)
-            }
-        }
-        // Remove windows for displays that are gone
-        removeWindowsForDisconnectedDisplays()
     }
 
     private static func displayID(for screen: NSScreen) -> CGDirectDisplayID {
