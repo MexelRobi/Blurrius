@@ -77,7 +77,7 @@ struct LockOverlayView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.ultraThinMaterial)
+        .background(.ultraThickMaterial)
         .moveToSky()
     }
 
