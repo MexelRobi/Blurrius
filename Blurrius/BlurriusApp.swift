@@ -215,7 +215,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                                                    object: nil
             )
         } else {
-            panelWindow?.contentView = hostingController.view
+            panelWindow?.makeKeyAndOrderFront(nil)
         }
 
         // MARK: Snap to right edge of the current screen
@@ -247,11 +247,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func closePanel() {
         panelWindow?.orderOut(nil)
-
-        panelWindow?.contentView = nil
-        panelWindow = nil
-
-        hostingController = nil
     }
     
 }

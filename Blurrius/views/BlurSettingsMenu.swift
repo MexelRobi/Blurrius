@@ -41,7 +41,8 @@ struct BlurSettingsMenu: View {
         
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                if !isMoreSettingsExpanded {
+                
+                VStack(alignment: .leading, spacing: 8) {
                     
                     // MARK: MARK: Top Controls
                     HStack(alignment: .center) {
@@ -222,7 +223,6 @@ struct BlurSettingsMenu: View {
                                         .padding(2)
                                     }
                                 }
-                                .transition(.move(edge: .bottom).combined(with: .opacity.animation(.easeInOut(duration: 0.3)))) // MARK: Push-Animation
                                 Divider()
                                     .padding(.vertical)
                             }
@@ -259,420 +259,429 @@ struct BlurSettingsMenu: View {
                     }
                     .cardStyle(cornerRadius: 30)
                     
-                    ByeByeWidget()
+                    FocusModeWidget()
                         .cardStyle(cornerRadius: 30)
                 }
-                
+                .opacity(isMoreSettingsExpanded ? 0 : 1)
+                .allowsHitTesting(!isMoreSettingsExpanded)
+                .frame(height: isMoreSettingsExpanded ? 0 : nil)
+                .animation(.easeInOut(duration: 0.25), value: isMoreSettingsExpanded)
                 
                 
                 // MARK: MARK: More Settings
                 VStack(alignment: .leading, spacing: 12) {
                     
-                    if !isMoreSettingsExpanded {
-                        HStack(spacing: 13) {
-                            Circle()
-                                .fill(Color.clear)
-                                .frame(width: 30, height: 30)
-                                .background(
-                                    Image(systemName: "gear")
-                                        .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
-                                        .imageScale(.large)
-                                        .bold()
-                                )
-                            
-                            Text("More Settings")
-                                .font(.headline)
-                            
+                    // Collapsed header container
+                    HStack(spacing: 13) {
+                        Circle()
+                            .fill(Color.clear)
+                            .frame(width: 30, height: 30)
+                            .background(
+                                Image(systemName: "gear")
+                                    .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
+                                    .imageScale(.large)
+                                    .bold()
+                            )
+                        
+                        Text("More Settings")
+                            .font(.headline)
+                        
+                        Spacer()
+                    }
+                    .cardStyle(cornerRadius: 30)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
+                            isMoreSettingsExpanded = true
+                        }
+                    }
+                    .opacity(isMoreSettingsExpanded ? 0 : 1)
+                    .allowsHitTesting(!isMoreSettingsExpanded)
+                    .frame(height: isMoreSettingsExpanded ? 0 : nil)
+                    
+                    
+                    // Expanded container
+                    VStack(alignment: .leading, spacing: 12) {
+                        
+                        // MARK: Back Button
+                        HStack {
+                            Button(action: {
+                                withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
+                                    isMoreSettingsExpanded = false
+                                }
+                            }) {
+                                Image(systemName: "chevron.left")
+                                    .bold()
+                                Text("Back")
+                                    .bold()
+                            }
+                            .buttonStyle(.plain)
                             Spacer()
                         }
                         .cardStyle(cornerRadius: 30)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
-                                isMoreSettingsExpanded = true
-                            }
-                        }
-                    } else {
-                        VStack(alignment: .leading, spacing: 12) {
-                            
-                            // MARK: Back Button
-                            HStack {
-                                Button(action: {
-                                    withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
-                                        isMoreSettingsExpanded = false
-                                    }
-                                }) {
-                                    Image(systemName: "chevron.left")
-                                        .bold()
-                                    Text("Back")
-                                        .bold()
-                                }
-                                .buttonStyle(.plain)
-                                Spacer()
-                            }
-                            .cardStyle(cornerRadius: 30)
-                            
-                            // MARK: General Section
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack(spacing: 13) {
-                                    Circle()
-                                        .fill(Color.clear)
-                                        .frame(width: 30, height: 30)
-                                        .background(
-                                            Image(systemName: "person.fill")
-                                                .imageScale(.large)
-                                                .bold()
-                                        )
-                                    
-                                    Text("General")
-                                        .font(.headline)
-                                        
-                                }
-                                .padding(.bottom)
-                                Divider()
+                        
+                        // MARK: General Section
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 13) {
+                                Circle()
+                                    .fill(Color.clear)
+                                    .frame(width: 30, height: 30)
+                                    .background(
+                                        Image(systemName: "person.fill")
+                                            .imageScale(.large)
+                                            .bold()
+                                    )
                                 
-                                Toggle("Start at Login", isOn: Binding(
-                                    get: {
-                                        _ = loginRefresh
-                                        return SMAppService.mainApp.status == .enabled
-                                    },
-                                    set: { enabled in
-                                        do {
-                                            if enabled {
-                                                try SMAppService.mainApp.register()
-                                            } else {
-                                                try SMAppService.mainApp.unregister()
-                                            }
-                                            loginRefresh.toggle()
-                                        } catch {
-                                            print("Start at Login failed:", error)
-                                        }
-                                    }
-                                ))
-                                .padding(.vertical)
-                                .foregroundStyle(.secondary)
-                                .controlSize(.mini)
+                                Text("General")
+                                    .font(.headline)
+                                    
                             }
-                            .cardStyle(cornerRadius: 30)
+                            .padding(.bottom)
+                            Divider()
                             
-                            // MARK:ignored Apps
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Circle()
-                                        .fill(Color.clear)
-                                        .frame(width: 30, height: 30)
-                                        .background(
-                                            Image(systemName: "app.dashed")
-                                                .imageScale(.large)
-                                                .bold()
-                                        )
-                                    Text("Ignored Apps")
-                                        .font(.headline)
-                                        
-                                    Spacer()
-                                    Button(action: {
-                                        let panel = NSOpenPanel()
-                                        panel.allowedFileTypes = ["app"]
-                                        panel.allowsMultipleSelection = true
-                                        panel.canChooseDirectories = false
-                                        panel.canChooseFiles = true
-                                        panel.begin { response in
-                                            if response == .OK {
-                                                for url in panel.urls {
-                                                    if let bundleID = Bundle(url: url)?.bundleIdentifier,
-                                                       !manager.ignoredApps.contains(bundleID) {
-                                                        manager.ignoredApps.append(bundleID)
-                                                    }
+                            Toggle("Start at Login", isOn: Binding(
+                                get: {
+                                    _ = loginRefresh
+                                    return SMAppService.mainApp.status == .enabled
+                                },
+                                set: { enabled in
+                                    do {
+                                        if enabled {
+                                            try SMAppService.mainApp.register()
+                                        } else {
+                                            try SMAppService.mainApp.unregister()
+                                        }
+                                        loginRefresh.toggle()
+                                    } catch {
+                                        print("Start at Login failed:", error)
+                                    }
+                                }
+                            ))
+                            .padding(.vertical)
+                            .foregroundStyle(.secondary)
+                            .controlSize(.mini)
+                        }
+                        .cardStyle(cornerRadius: 30)
+                        
+                        // MARK:ignored Apps
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Circle()
+                                    .fill(Color.clear)
+                                    .frame(width: 30, height: 30)
+                                    .background(
+                                        Image(systemName: "app.dashed")
+                                            .imageScale(.large)
+                                            .bold()
+                                    )
+                                Text("Ignored Apps")
+                                    .font(.headline)
+                                    
+                                Spacer()
+                                Button(action: {
+                                    let panel = NSOpenPanel()
+                                    panel.allowedFileTypes = ["app"]
+                                    panel.allowsMultipleSelection = true
+                                    panel.canChooseDirectories = false
+                                    panel.canChooseFiles = true
+                                    panel.begin { response in
+                                        if response == .OK {
+                                            for url in panel.urls {
+                                                if let bundleID = Bundle(url: url)?.bundleIdentifier,
+                                                   !manager.ignoredApps.contains(bundleID) {
+                                                    manager.ignoredApps.append(bundleID)
                                                 }
                                             }
                                         }
-                                    }) {
-                                        Image(systemName: "plus")
-                                            .foregroundStyle(.secondary)
-                                            .font(.system(size: 24)) // MARK: Icon größer machen
-                                            .frame(width: 40, height: 40) // MARK: Klickbereich größer
-                                            .background(Circle().fill(Color.gray.opacity(0.2)))
                                     }
-                                }
-                                
-                                ForEach(manager.ignoredApps, id: \.self) { bundleID in
-                                    Divider()
-                                    HStack {
-                                        if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-                                            // MARK: App Icon
-                                            Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path))
-                                                .resizable()
-                                                .frame(width: 24, height: 24)
-                                                .cornerRadius(4)
-                                            
-                                            // MARK: App Name
-                                            let appName = Bundle(url: appURL)?.object(forInfoDictionaryKey: "CFBundleName") as? String ?? bundleID
-                                            Text(appName)
-                                                .lineLimit(1)
-                                        } else {
-                                            // MARK: Fallback wenn App nicht gefunden wird
-                                            Text(bundleID)
-                                        }
-                                        Spacer()
-                                        Button {
-                                            if let index = manager.ignoredApps.firstIndex(of: bundleID) {
-                                                manager.ignoredApps.remove(at: index)
-                                            }
-                                        } label: {
-                                            Image(systemName: "minus")
-                                                .foregroundStyle(.secondary)
-                                                .font(.system(size: 20))
-                                                .frame(width: 60, height: 60)
-                                                .background(Rectangle().fill(.black.opacity(0.01)))
-                                        }
-                                        .frame(width: 20, height: 20)
-                                        .contentShape(Rectangle())
-                                    }
-                                    .padding(.vertical)
+                                }) {
+                                    Image(systemName: "plus")
+                                        .foregroundStyle(.secondary)
+                                        .font(.system(size: 24)) // MARK: Icon größer machen
+                                        .frame(width: 40, height: 40) // MARK: Klickbereich größer
+                                        .background(Circle().fill(Color.gray.opacity(0.2)))
                                 }
                             }
-                            .cardStyle(cornerRadius: 30)
                             
-                            if !isDockSettingsExpanded {
-                                VStack(alignment: .leading) {
-                                    HStack(spacing: 13) {
-                                        Circle()
-                                            .fill(Color.clear)
-                                            .frame(width: 30, height: 30)
-                                            .background(
-                                                Image(systemName: "menubar.dock.rectangle")
-                                                    .imageScale(.large)
-                                                    .bold()
-                                            )
+                            ForEach(manager.ignoredApps, id: \.self) { bundleID in
+                                Divider()
+                                HStack {
+                                    if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+                                        // MARK: App Icon
+                                        Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path))
+                                            .resizable()
+                                            .frame(width: 24, height: 24)
+                                            .cornerRadius(4)
                                         
-                                        Text("Dock Settings")
-                                            .font(.headline)
-                                            
-                                        
-                                        Spacer()
-                                        Image(systemName: "chevron.right")
-                                            .bold()
+                                        // MARK: App Name
+                                        let appName = Bundle(url: appURL)?.object(forInfoDictionaryKey: "CFBundleName") as? String ?? bundleID
+                                        Text(appName)
+                                            .lineLimit(1)
+                                    } else {
+                                        // MARK: Fallback wenn App nicht gefunden wird
+                                        Text(bundleID)
                                     }
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
-                                            isDockSettingsExpanded = true
-                                        }
-                                    }
-                                    .cardStyle(cornerRadius: 30)
-                                }
-                            } else {
-                                VStack(alignment: .leading, spacing: 12) {
-                                    // MARK: Back header
-                                    HStack(spacing: 13) {
-                                        Circle()
-                                            .fill(Color.clear)
-                                            .frame(width: 30, height: 30)
-                                            .background(
-                                                Image(systemName: "menubar.dock.rectangle")
-                                                    .imageScale(.large)
-                                                    .bold()
-                                            )
-                                        
-                                        Text("Dock Settings")
-                                            .font(.headline)
-                                            
-                                        
-                                        Spacer()
-                                        Image(systemName: "chevron.down")
-                                            .bold()
-                                    }
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
-                                            isDockSettingsExpanded = false
-                                        }
-                                    }
-                                    
-                                    Divider()
-                                    
-                                    // MARK: Dock behavior selection
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        HStack {
-                                            Text("Don't hide anything")
-                                                .padding(8)
-                                            Spacer()
-                                            Image(systemName: "checkmark.seal.fill")
-                                                .foregroundStyle(!manager.appHidesDock && !manager.appHidesMenuBar ? Color.green : Color.clear)
-                                                .padding(8)
-                                        }
-                                        .contentShape(Rectangle())
-                                        
-                                        .background {
-                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                .stroke(style: StrokeStyle(lineWidth: 1, dash: [10, 5]), )
-                                                .fill(!manager.appHidesDock && !manager.appHidesMenuBar ? .secondary : Color.clear)
-                                        }
-                                        .onTapGesture {
-                                            manager.appHidesDock = false
-                                            manager.appHidesMenuBar = false
-                                        }
-                                        HStack {
-                                            Text("Hide dock")
-                                                .padding(8)
-                                            Spacer()
-                                            Image(systemName: "checkmark.seal.fill")
-                                                .foregroundStyle(manager.appHidesDock && !manager.appHidesMenuBar ? Color.green : Color.clear)
-                                                .padding(8)
-                                        }
-                                        .contentShape(Rectangle())
-                                        
-                                        .background {
-                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                .stroke(style: StrokeStyle(lineWidth: 1, dash: [10, 5]), )
-                                                .fill(manager.appHidesDock && !manager.appHidesMenuBar ? .secondary : Color.clear)
-                                        }
-                                        .onTapGesture {
-                                            manager.appHidesDock = true
-                                            manager.appHidesMenuBar = false
-                                        }
-                                        HStack {
-                                            Text("Hide menubar")
-                                                .padding(8)
-                                            Spacer()
-                                            Image(systemName: "checkmark.seal.fill")
-                                                .foregroundStyle(!manager.appHidesDock && manager.appHidesMenuBar ? Color.green : Color.clear)
-                                                .padding(8)
-                                        }
-                                        .contentShape(Rectangle())
-                                        
-                                        .background {
-                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                .stroke(style: StrokeStyle(lineWidth: 1, dash: [10, 5]), )
-                                                .fill(!manager.appHidesDock && manager.appHidesMenuBar ? .secondary : Color.clear)
-                                        }
-                                        .onTapGesture {
-                                            manager.appHidesDock = false
-                                            manager.appHidesMenuBar = true
-                                        }
-                                        HStack {
-                                            Text("Hide both")
-                                                .padding(8)
-                                            Spacer()
-                                            Image(systemName: "checkmark.seal.fill")
-                                                .foregroundStyle(manager.appHidesDock && manager.appHidesMenuBar ? Color.green : Color.clear)
-                                                .padding(8)
-                                        }
-                                        .contentShape(Rectangle())
-                                        
-                                        .background {
-                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                .stroke(style: StrokeStyle(lineWidth: 1, dash: [10, 5]), )
-                                                .fill(manager.appHidesDock && manager.appHidesMenuBar ? .secondary : Color.clear)
-                                        }
-                                        .onTapGesture {
-                                            manager.appHidesDock = true
-                                            manager.appHidesMenuBar = true
-                                        }
-                                    }
-                                    .animation(.easeInOut)
-                                    .transition(.opacity)
-                                }
-                                .cardStyle(cornerRadius: 30)
-                            }
-                            
-                            // MARK: Flashlight (Taschenlampe)
-                            VStack(alignment: .leading, spacing: 10) {
-                                HStack(spacing: 13) {
-                                    
-                                    Image(systemName: "flashlight.on.fill")
-                                        .imageScale(.large)
-                                        .bold()
-                                    
-                                    
-
-                                    Text("Flashlight")
-                                        .font(.headline)
-
                                     Spacer()
+                                    Button {
+                                        if let index = manager.ignoredApps.firstIndex(of: bundleID) {
+                                            manager.ignoredApps.remove(at: index)
+                                        }
+                                    } label: {
+                                        Image(systemName: "minus")
+                                            .foregroundStyle(.secondary)
+                                            .font(.system(size: 20))
+                                            .frame(width: 60, height: 60)
+                                            .background(Rectangle().fill(.black.opacity(0.01)))
+                                    }
+                                    .frame(width: 20, height: 20)
+                                    .contentShape(Rectangle())
                                 }
-                                .padding(.leading, 3)
-                                // Radius slider (always visible)
-                                HStack(spacing: 13) {
-                                    Image(systemName: "circle.dashed")
-                                        .imageScale(.large)
-                                        .bold()
-                                        
-                                    Text("Radius")
-                                        .font(.subheadline)
-                                        .bold()
-                                        
-
-                                    Slider(value: Binding(
-                                        get: { Double(manager.flashlightRadius) },
-                                        set: { manager.flashlightRadius = CGFloat($0); manager.updateOverlays() }
-                                    ), in: 60...300)
-                                    .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
-                                }
-                                
-                                // Info hint (English)
-                                Text("Hold the Control key to activate the flashlight.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-
+                                .padding(.vertical)
                             }
-                            .animation(.easeInOut, value: manager.flashlightRadius)
-                            .cardStyle(cornerRadius: 30)
-                            .onAppear {
-                                if !manager.isFlashlightEnabled {
-                                    manager.isFlashlightEnabled = true
-                                    manager.updateOverlays()
-                                }
-                            }
-                            
-                            // MARK: Updates Section
-                            VStack(alignment: .leading, spacing: 8) {
+                        }
+                        .cardStyle(cornerRadius: 30)
+                        
+                        if !isDockSettingsExpanded {
+                            VStack(alignment: .leading) {
                                 HStack(spacing: 13) {
                                     Circle()
                                         .fill(Color.clear)
                                         .frame(width: 30, height: 30)
                                         .background(
-                                            Image(systemName: "arrow.triangle.2.circlepath")
+                                            Image(systemName: "menubar.dock.rectangle")
                                                 .imageScale(.large)
                                                 .bold()
                                         )
                                     
-                                    Text("Updates")
+                                    Text("Dock Settings")
                                         .font(.headline)
+                                        
+                                    
                                     Spacer()
-                                    Text("Version: \(MRPKGUpdater.shared.currentVersion())")
-                                        .font(.caption)
+                                    Image(systemName: "chevron.right")
+                                        .bold()
                                 }
-                                .padding(.bottom)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
+                                        isDockSettingsExpanded = true
+                                    }
+                                }
+                                .cardStyle(cornerRadius: 30)
+                            }
+                        } else {
+                            VStack(alignment: .leading, spacing: 12) {
+                                // MARK: Back header
+                                HStack(spacing: 13) {
+                                    Circle()
+                                        .fill(Color.clear)
+                                        .frame(width: 30, height: 30)
+                                        .background(
+                                            Image(systemName: "menubar.dock.rectangle")
+                                                .imageScale(.large)
+                                                .bold()
+                                        )
+                                    
+                                    Text("Dock Settings")
+                                        .font(.headline)
+                                        
+                                    
+                                    Spacer()
+                                    Image(systemName: "chevron.down")
+                                        .bold()
+                                }
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
+                                        isDockSettingsExpanded = false
+                                    }
+                                }
                                 
                                 Divider()
                                 
-                                
-                                
+                                // MARK: Dock behavior selection
+                                VStack(alignment: .leading, spacing: 8) {
                                     HStack {
+                                        Text("Don't hide anything")
+                                            .padding(8)
                                         Spacer()
-                                        UpdateButton(isChecking: $isChecking)
-                                        Toggle("Auto-check for updates", isOn: $autoCheckUpdates)
-                                        Spacer()
+                                        Image(systemName: "checkmark.seal.fill")
+                                            .foregroundStyle(!manager.appHidesDock && !manager.appHidesMenuBar ? Color.green : Color.clear)
+                                            .padding(8)
                                     }
-                                    .foregroundStyle(.secondary)
-                                    .controlSize(.mini)
-                                    .padding(.vertical)
+                                    .contentShape(Rectangle())
                                     
-                                
-                                
+                                    .background {
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .stroke(style: StrokeStyle(lineWidth: 1, dash: [10, 5]), )
+                                            .fill(!manager.appHidesDock && !manager.appHidesMenuBar ? .secondary : Color.clear)
+                                    }
+                                    .onTapGesture {
+                                        manager.appHidesDock = false
+                                        manager.appHidesMenuBar = false
+                                    }
+                                    HStack {
+                                        Text("Hide dock")
+                                            .padding(8)
+                                        Spacer()
+                                        Image(systemName: "checkmark.seal.fill")
+                                            .foregroundStyle(manager.appHidesDock && !manager.appHidesMenuBar ? Color.green : Color.clear)
+                                            .padding(8)
+                                    }
+                                    .contentShape(Rectangle())
+                                    
+                                    .background {
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .stroke(style: StrokeStyle(lineWidth: 1, dash: [10, 5]), )
+                                            .fill(manager.appHidesDock && !manager.appHidesMenuBar ? .secondary : Color.clear)
+                                    }
+                                    .onTapGesture {
+                                        manager.appHidesDock = true
+                                        manager.appHidesMenuBar = false
+                                    }
+                                    HStack {
+                                        Text("Hide menubar")
+                                            .padding(8)
+                                        Spacer()
+                                        Image(systemName: "checkmark.seal.fill")
+                                            .foregroundStyle(!manager.appHidesDock && manager.appHidesMenuBar ? Color.green : Color.clear)
+                                            .padding(8)
+                                    }
+                                    .contentShape(Rectangle())
+                                    
+                                    .background {
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .stroke(style: StrokeStyle(lineWidth: 1, dash: [10, 5]), )
+                                            .fill(!manager.appHidesDock && manager.appHidesMenuBar ? .secondary : Color.clear)
+                                    }
+                                    .onTapGesture {
+                                        manager.appHidesDock = false
+                                        manager.appHidesMenuBar = true
+                                    }
+                                    HStack {
+                                        Text("Hide both")
+                                            .padding(8)
+                                        Spacer()
+                                        Image(systemName: "checkmark.seal.fill")
+                                            .foregroundStyle(manager.appHidesDock && manager.appHidesMenuBar ? Color.green : Color.clear)
+                                            .padding(8)
+                                    }
+                                    .contentShape(Rectangle())
+                                    
+                                    .background {
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .stroke(style: StrokeStyle(lineWidth: 1, dash: [10, 5]), )
+                                            .fill(manager.appHidesDock && manager.appHidesMenuBar ? .secondary : Color.clear)
+                                    }
+                                    .onTapGesture {
+                                        manager.appHidesDock = true
+                                        manager.appHidesMenuBar = true
+                                    }
+                                }
+                                .animation(.easeInOut)
                             }
                             .cardStyle(cornerRadius: 30)
                         }
-                        .transition(.move(edge: .bottom).combined(with: .opacity.animation(.easeInOut(duration: 0.3))))
-                        .frame(maxWidth: .infinity)
+                        
+                        // MARK: Flashlight (Taschenlampe)
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 13) {
+                                
+                                Image(systemName: "flashlight.on.fill")
+                                    .imageScale(.large)
+                                    .bold()
+                                
+                                
+
+                                Text("Flashlight")
+                                    .font(.headline)
+
+                                Spacer()
+                            }
+                            .padding(.leading, 3)
+                            // Radius slider (always visible)
+                            HStack(spacing: 13) {
+                                Image(systemName: "circle.dashed")
+                                    .imageScale(.large)
+                                    .bold()
+                                    
+                                Text("Radius")
+                                    .font(.subheadline)
+                                    .bold()
+                                    
+
+                                Slider(value: Binding(
+                                    get: { Double(manager.flashlightRadius) },
+                                    set: { manager.flashlightRadius = CGFloat($0); manager.updateOverlays() }
+                                ), in: 60...300)
+                                .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
+                            }
+                            
+                            // Info hint (English)
+                            Text("Hold the Control key to activate the flashlight.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+
+                        }
+                        .animation(.easeInOut, value: manager.flashlightRadius)
+                        .cardStyle(cornerRadius: 30)
+                        .onAppear {
+                            if !manager.isFlashlightEnabled {
+                                manager.isFlashlightEnabled = true
+                                manager.updateOverlays()
+                            }
+                        }
+                        
+                        // MARK: Updates Section
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 13) {
+                                Circle()
+                                    .fill(Color.clear)
+                                    .frame(width: 30, height: 30)
+                                    .background(
+                                        Image(systemName: "arrow.triangle.2.circlepath")
+                                            .imageScale(.large)
+                                            .bold()
+                                    )
+                                
+                                Text("Updates")
+                                    .font(.headline)
+                                Spacer()
+                                Text("Version: \(MRPKGUpdater.shared.currentVersion())")
+                                    .font(.caption)
+                            }
+                            .padding(.bottom)
+                            
+                            Divider()
+                            
+                            
+                            
+                                HStack {
+                                    Spacer()
+                                    UpdateButton(isChecking: $isChecking)
+                                    Toggle("Auto-check for updates", isOn: $autoCheckUpdates)
+                                    Spacer()
+                                }
+                                .foregroundStyle(.secondary)
+                                .controlSize(.mini)
+                                .padding(.vertical)
+                                
+                            
+                            
+                        }
+                        .cardStyle(cornerRadius: 30)
                     }
+                    .opacity(isMoreSettingsExpanded ? 1 : 0)
+                    .allowsHitTesting(isMoreSettingsExpanded)
+                    .frame(height: isMoreSettingsExpanded ? nil : 0)
                 }
-                .padding(.vertical, 4)
-                .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
+                .animation(.easeInOut(duration: 0.25), value: isMoreSettingsExpanded)
+                
             }
-            .padding(8)
+            .padding(.vertical, 4)
+            .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
         }
+        .padding(8)
         .scrollIndicators(.never)
         .padding(.top, 40)
         .onAppear {

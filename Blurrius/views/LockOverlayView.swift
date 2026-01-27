@@ -7,99 +7,105 @@
 
 import SwiftUI
 import SkyLightWindow
-import Combine
 
 struct LockOverlayView: View {
+    // Countdown
     @State private var remainingSeconds: Int
-    @State private var showUnlockHint: Bool = false
-    @State private var isFinished: Bool = false
-    @State private var hasFinishedCallbackFired: Bool = false
-    @State private var timer: Timer? = nil
+    // Controls whether overlay content is shown; view itself always exists
+    @State private var isActive: Bool = true
+
     let onFinish: () -> Void
-    
-    @StateObject private var lockMonitor = LockStateMonitor.shared
-    @State private var lockStateCancellable: AnyCancellable? = nil
-    
+
+    // Timer
+    @State private var timer: Timer? = nil
+    @State private var finishedCallbackFired: Bool = false
+
+    // Formats seconds to mm:ss (or h:mm:ss if >= 1 hour)
+    private func formattedTime(from totalSeconds: Int) -> String {
+        let hours = totalSeconds / 3600
+        let minutes = (totalSeconds % 3600) / 60
+        let seconds = totalSeconds % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            return String(format: "%02d:%02d", minutes, seconds)
+        }
+    }
+
     init(duration: Int, onFinish: @escaping () -> Void) {
         self._remainingSeconds = State(initialValue: duration)
         self.onFinish = onFinish
     }
-    
+
     var body: some View {
+        ZStack {
+            if isActive {
+                content
+                    .transition(.opacity)
+                    .onAppear(perform: start)
+            } else {
+                // Keep view alive but empty and pass-through-friendly
+                Color.clear
+                    .contentShape(Rectangle())
+                    .allowsHitTesting(false)
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    // MARK: - Visible Content
+    private var content: some View {
         VStack(spacing: 20) {
             Image(systemName: "lock.fill")
-                .font(.largeTitle)
+                .font(Font.system(size: 200, weight: .bold))
                 .foregroundColor(.white)
-            
-            Text("Bye Bye Mode")
-                .font(.largeTitle)
-                .foregroundColor(.white)
-            
-            if !isFinished {
-                Text("\(remainingSeconds) Sekunden verbleibend")
-                    .foregroundColor(.white)
-                    .font(.title2)
-            } else {
-                Text("Zeit abgelaufen")
-                    .foregroundColor(.white)
-                    .font(.title2)
 
-                if lockMonitor.isLocked {
-                    Text("Bitte mit Touch ID oder Passwort entsperren")
-                        .foregroundColor(.white.opacity(0.9))
-                        .font(.headline)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 4)
-                }
+            Text("Focus Mode")
+                .font(Font.system(size: 100, weight: .bold))
+                .foregroundColor(.white)
+
+            if remainingSeconds > 0 {
+                Text(formattedTime(from: remainingSeconds))
+                    .font(.system(.largeTitle, design: .monospaced))
+                    .foregroundColor(.white)
+                
+            } else {
+                Text("Time is up")
+                    .font(.system(.largeTitle, design: .monospaced))
+                    .foregroundColor(.white)
+                    
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.ultraThinMaterial)
-        .edgesIgnoringSafeArea(.all)
-        .onAppear {
-            // Avoid creating multiple timers if view re-appears
-            if timer == nil {
-                let newTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { t in
-                    if remainingSeconds > 0 {
-                        remainingSeconds -= 1
-                    } else {
-                        isFinished = true
-                        // If already unlocked, finish once
-                        if !lockMonitor.isLocked {
-                            if !hasFinishedCallbackFired {
-                                hasFinishedCallbackFired = true
-                                onFinish()
-                            }
-                            t.invalidate()
-                            timer = nil
-                        }
-                    }
-                }
-                // Ensure timer runs on common run loop modes so it fires during UI interactions
-                RunLoop.current.add(newTimer, forMode: .common)
-                timer = newTimer
-            }
-
-            // Observe lock state changes: when finished and becomes unlocked, call onFinish once
-            lockStateCancellable = lockMonitor.$isLocked
-                .removeDuplicates()
-                .sink { locked in
-                    if isFinished && !locked && !hasFinishedCallbackFired {
-                        hasFinishedCallbackFired = true
-                        onFinish()
-                        // Clean up timer if still running
-                        timer?.invalidate()
-                        timer = nil
-                    }
-                }
-        }
-        .onDisappear {
-            timer?.invalidate()
-            timer = nil
-            lockStateCancellable?.cancel()
-            lockStateCancellable = nil
-        }
         .moveToSky()
+    }
+
+    // MARK: - Logic
+    private func start() {
+        guard timer == nil else { return }
+        let newTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            if remainingSeconds > 0 {
+                remainingSeconds -= 1
+            } else {
+                finishOnce()
+            }
+        }
+        RunLoop.current.add(newTimer, forMode: .common)
+        timer = newTimer
+    }
+
+    private func finishOnce() {
+        guard !finishedCallbackFired else { return }
+        finishedCallbackFired = true
+        isActive = false // hide content, keep view instance alive
+        onFinish()
+        cleanup()
+    }
+
+    private func cleanup() {
+        timer?.invalidate()
+        timer = nil
     }
 }
 
