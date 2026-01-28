@@ -51,6 +51,8 @@ nonisolated final class AccessibilityManager {
 
     // MARK: MARK: Combine
     private var cancellable: AnyCancellable?
+    private var trustCheckTimer: Timer?
+    private var lastTrusted: Bool?
 
     init() {
         self.cancellable = NSWorkspace
@@ -64,6 +66,27 @@ nonisolated final class AccessibilityManager {
     deinit {
         self.cancellable?.cancel()
         self.cancellable = nil
+    }
+
+    func startMonitoringTrustChanges() {
+        trustCheckTimer?.invalidate()
+        trustCheckTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let options: NSDictionary = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: false]
+            let trusted = AXIsProcessTrustedWithOptions(options)
+            if trusted != self.lastTrusted {
+                self.lastTrusted = trusted
+                DispatchQueue.main.async {
+                    self.onPermissionChange?()
+                }
+            }
+        }
+        if let timer = trustCheckTimer { RunLoop.main.add(timer, forMode: .common) }
+    }
+
+    func stopMonitoringTrustChanges() {
+        trustCheckTimer?.invalidate()
+        trustCheckTimer = nil
     }
     
 }

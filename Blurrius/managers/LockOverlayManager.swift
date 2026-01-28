@@ -227,5 +227,30 @@ final class LockOverlayManager {
             overlayWindows.removeValue(forKey: id)
         }
     }
+    
+    /// Force-destroy all runtime windows and reset internal state.
+    /// Useful for clearing leftover windows if the manager was recreated or views were remounted.
+    public func clearRuntimeCaches() {
+        // Ensure we are not blocking inputs anymore
+        stopBlockingInput()
+        // Tear down all overlay windows completely
+        for (_, window) in overlayWindows {
+            window.ignoresMouseEvents = true
+            // Remove any SwiftUI content to stop rendering
+            window.contentView = nil
+            // Take out of any ordering and then close to release resources
+            window.orderOut(nil)
+            window.close()
+        }
+
+        // Drop references so they can be deallocated
+        overlayWindows.removeAll()
+
+        // Reset state flags
+        isShowing = false
+        hasFinished = true
+        lastDuration = 0
+    }
+    
 }
 
