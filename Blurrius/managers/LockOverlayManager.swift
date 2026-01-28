@@ -14,6 +14,7 @@ final class LockOverlayManager {
     private var overlayWindows: [CGDirectDisplayID: BorderlessWindow] = [:]
     private var isShowing: Bool = false
     private var lastDuration: Int = 0
+    private var endDate: Date? = nil
 
     init() {
         // Observe screen parameter changes (resolution, arrangement, main screen changes)
@@ -36,6 +37,7 @@ final class LockOverlayManager {
         let screens = NSScreen.screens
         isShowing = true
         hasFinished = false
+        endDate = Date().addingTimeInterval(TimeInterval(duration))
         startBlockingInput()
         lastDuration = duration
         // Ensure a window exists and is sized for every screen
@@ -43,10 +45,11 @@ final class LockOverlayManager {
             let displayID = Self.displayID(for: screen)
             let window = ensureWindow(for: screen)
 
-            // Mount the SwiftUI view. It will show/hide its content internally.
-            window.contentView = NSHostingView(rootView: LockOverlayView(duration: duration) { [weak self] in
+            let remaining = max(0, Int((self.endDate ?? Date()).timeIntervalSinceNow.rounded()))
+            window.contentView = NSHostingView(rootView: LockOverlayView(duration: remaining) { [weak self] in
                 DispatchQueue.main.async {
                     self?.hasFinished = true
+                    self?.endDate = nil
                     self?.stopBlockingInput()
                     // When finished, allow mouse events to pass through but keep the view mounted
                     self?.overlayWindows[displayID]?.ignoresMouseEvents = true
@@ -67,6 +70,7 @@ final class LockOverlayManager {
     func hide() {
         isShowing = false
         hasFinished = true
+        endDate = nil
         stopBlockingInput()
         for (_, window) in overlayWindows {
             window.ignoresMouseEvents = true
@@ -162,10 +166,11 @@ final class LockOverlayManager {
             window.setFrameAutosaveName("") // ensure no autosave interferes
 
             if isShowing && !hasFinished {
-                // Mount content and show if currently showing and not finished
-                window.contentView = NSHostingView(rootView: LockOverlayView(duration: lastDuration) { [weak self] in
+                let remaining = max(0, Int(((self.endDate) ?? Date()).timeIntervalSinceNow.rounded()))
+                window.contentView = NSHostingView(rootView: LockOverlayView(duration: remaining) { [weak self] in
                     DispatchQueue.main.async {
                         self?.hasFinished = true
+                        self?.endDate = nil
                         self?.stopBlockingInput()
                         self?.overlayWindows[displayID]?.ignoresMouseEvents = true
                     }
@@ -245,6 +250,8 @@ final class LockOverlayManager {
 
         // Drop references so they can be deallocated
         overlayWindows.removeAll()
+        
+        endDate = nil
 
         // Reset state flags
         isShowing = false
