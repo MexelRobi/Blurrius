@@ -24,6 +24,21 @@ final class LockOverlayManager {
             name: NSApplication.didChangeScreenParametersNotification,
             object: nil
         )
+        
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(_didWakeNotification),
+            name: NSWorkspace.didWakeNotification,
+            object: nil
+        )
+
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(_willSleepNotification),
+            name: NSWorkspace.willSleepNotification,
+            object: nil
+        )
+        
     }
 
     deinit {
@@ -182,6 +197,14 @@ final class LockOverlayManager {
         // Remove windows for displays that are gone
         removeWindowsForDisconnectedDisplays()
     }
+    
+    @objc private func _didWakeNotification(_ note: Notification) {
+        handleDidWake()
+    }
+
+    @objc private func _willSleepNotification(_ note: Notification) {
+        handleWillSleep()
+    }
 
     @discardableResult
     private func ensureWindow(for screen: NSScreen) -> BorderlessWindow {
@@ -259,5 +282,59 @@ final class LockOverlayManager {
         lastDuration = 0
     }
     
+    /// Reloads the overlay state, refreshing windows and input blocking according to current endDate and state.
+    public func reloadOverlayState() {
+        if !isShowing || (overlayWindows.isEmpty && endDate == nil) {
+            removeWindowsForDisconnectedDisplays()
+            return
+        }
+        
+        let remaining = max(0, Int((endDate ?? Date()).timeIntervalSinceNow.rounded()))
+        
+        if remaining <= 0 {
+            hasFinished = true
+            endDate = nil
+            stopBlockingInput()
+            for (_, window) in overlayWindows {
+                window.ignoresMouseEvents = true
+            }
+            return
+        }
+        
+        hasFinished = false
+        
+        let screens = NSScreen.screens
+        
+        for screen in screens {
+            let displayID = Self.displayID(for: screen)
+            let window = ensureWindow(for: screen)
+            window.setFrame(screen.frame, display: true)
+            window.ignoresMouseEvents = false
+            window.contentView = NSHostingView(rootView: LockOverlayView(duration: remaining) { [weak self] in
+                DispatchQueue.main.async {
+                    self?.hasFinished = true
+                    self?.endDate = nil
+                    self?.stopBlockingInput()
+                    self?.overlayWindows[displayID]?.ignoresMouseEvents = true
+                }
+            })
+            window.makeKeyAndOrderFront(nil)
+        }
+        
+        stopBlockingInput()
+        startBlockingInput()
+        
+        removeWindowsForDisconnectedDisplays()
+    }
+    
+    fileprivate func handleWillSleep() {
+        // Currently no action on will sleep
+    }
+    
+    fileprivate func handleDidWake() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            self?.reloadOverlayState()
+        }
+    }
 }
 
