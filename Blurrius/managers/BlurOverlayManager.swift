@@ -736,7 +736,23 @@ final class BlurOverlayManager: ObservableObject {
             let opts: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
             guard let list = CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as? [[String: Any]] else { return }
             // MARK: Fenster der Frontmost-App
-            let frontWindows = list.filter { ($0[kCGWindowOwnerPID as String] as? pid_t) == frontApp.processIdentifier }
+            let frontWindows = list.filter {
+                // Nur Fenster der Frontmost-App
+                guard
+                    let pid = $0[kCGWindowOwnerPID as String] as? pid_t,
+                    pid == frontApp.processIdentifier
+                else { return false }
+
+                // Muss sichtbar sein
+                let alpha = ($0[kCGWindowAlpha as String] as? Double) ?? 0
+                guard alpha > 0 else { return false }
+
+                // NUR normale Fenster (kein Menü, kein Hover, kein Popover)
+                let layer = ($0[kCGWindowLayer as String] as? Int) ?? 0
+                guard layer == 0 else { return false }
+
+                return true
+            }
             // MARK: Wenn die App mindestens ein sichtbares Fenster hat
             if frontWindows.contains(where: { (($0[kCGWindowAlpha as String] as? Double) ?? 0) > 0 }) {
                 // MARK: Overlay einblenden
