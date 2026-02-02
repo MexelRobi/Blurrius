@@ -15,6 +15,9 @@ private enum SystemUIBackupKeys {
 // MARK: MARK: - Type
 final class BlurOverlayManager: ObservableObject {
 
+    
+    @Published var settingsMenuReloadID = UUID()
+    
     // MARK: MARK: Published State
     // MARK: MARK: - State Guards
     @Published var isTransitioning = false

@@ -38,7 +38,7 @@ struct BlurSettingsMenu: View {
     @State private var isColorSettingsExpanded: Bool = false
     private let accessibilityManager = AccessibilityManager()
     private let lockManager = LockOverlayManager()
-    @State private var settingsReloadID = UUID()
+    @State var settingsReloadID = UUID()
     @State private var lastAXTrusted: Bool? = nil
     
     
@@ -744,10 +744,12 @@ struct BlurSettingsMenu: View {
                 
                 
         }
+        .id(manager.settingsMenuReloadID)
         .padding(8)
         .scrollIndicators(.never)
         .padding(.top, 40)
         .onAppear {
+            self.settingsReloadID = UUID()
             let alpha = manager.overlayColor.cgColor.alpha
             opacity = Double(alpha)
             

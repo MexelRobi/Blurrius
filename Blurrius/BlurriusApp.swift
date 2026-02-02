@@ -35,6 +35,7 @@ struct BlurriusApp: App {
 class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: MARK: Properties
     var statusItem: NSStatusItem!
+    
     let overlayManager = BlurOverlayManager()
     var hotkeyManager: GlobalHotkeyManager!
     let accessibilityManager = AccessibilityManager()
@@ -177,6 +178,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func togglePanel() {
         if panelWindow == nil || panelWindow?.isVisible == false {
             showPanel()
+            overlayManager.settingsMenuReloadID = UUID()
         } else {
             closePanel()
         }
