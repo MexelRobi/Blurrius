@@ -780,8 +780,8 @@ struct BlurSettingsMenu: View {
                     // MARK: Individuelle Insets
                     let insetTop: CGFloat = 0
                     let insetBottom: CGFloat = 0
-                    let insetLeft: CGFloat = 40
-                    let insetRight: CGFloat = 10
+                    let insetLeft: CGFloat = 50
+                    let insetRight: CGFloat = 20
                     let corner: CGFloat = 0 // MARK: Ecken, 0 = scharf
                     
                     let rect = CGRect(
@@ -792,6 +792,9 @@ struct BlurSettingsMenu: View {
                     )
                     
                     ZStack {
+                        Rectangle()
+                            .fill(.black.opacity(0.5))
+                            .blur(radius: 30)
                         Rectangle()
                             .fill(.clear)
                             .glassEffect(.clear, in: Rectangle())
@@ -809,8 +812,8 @@ struct BlurSettingsMenu: View {
                     // MARK: Individuelle Insets
                     let insetTop: CGFloat = 0
                     let insetBottom: CGFloat = 0
-                    let insetLeft: CGFloat = 40
-                    let insetRight: CGFloat = 10
+                    let insetLeft: CGFloat = 50
+                    let insetRight: CGFloat = 20
                     let corner: CGFloat = 0 // MARK: Ecken, 0 = scharf
                     
                     let rect = CGRect(
@@ -821,6 +824,9 @@ struct BlurSettingsMenu: View {
                     )
                     
                     ZStack {
+                        Rectangle()
+                            .fill(.black.opacity(0.5))
+                            .blur(radius: 30)
                         Rectangle()
                             .fill(.ultraThinMaterial)
                             .blur(radius: 30)
