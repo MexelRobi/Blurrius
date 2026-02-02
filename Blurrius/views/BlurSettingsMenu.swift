@@ -792,12 +792,13 @@ struct BlurSettingsMenu: View {
                     )
                     
                     ZStack {
-                        Rectangle()
-                            .fill(.black.opacity(0.5))
-                            .blur(radius: 30)
+                        
                         Rectangle()
                             .fill(.clear)
                             .glassEffect(.clear, in: Rectangle())
+                            .blur(radius: 3)
+                        Rectangle()
+                            .fill(.black.opacity(0.5))
                             .blur(radius: 30)
                     }
                     .mask(
@@ -824,11 +825,12 @@ struct BlurSettingsMenu: View {
                     )
                     
                     ZStack {
-                        Rectangle()
-                            .fill(.black.opacity(0.5))
-                            .blur(radius: 30)
+                        
                         Rectangle()
                             .fill(.ultraThinMaterial)
+                            .blur(radius: 3)
+                        Rectangle()
+                            .fill(.black.opacity(0.5))
                             .blur(radius: 30)
                     }
                     .mask(
