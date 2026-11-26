@@ -714,17 +714,7 @@ struct BlurSettingsMenu: View {
                             }
                             .cardStyle(cornerRadius: 30)
                             
-                            Button {
-                                lockManager.clearRuntimeCaches()
-                            } label: {
-                                
-                                    
-                                    Text("Clear Runtime Caches")
-                                    
-                                    
-                                
-                            }
-                            .cardStyle(cornerRadius: 50)
+                            
                             
                         }
                         .opacity(isMoreSettingsExpanded ? 1 : 0)

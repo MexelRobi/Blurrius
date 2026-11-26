@@ -15,6 +15,12 @@ final class LockOverlayManager {
     private var isShowing: Bool = false
     private var lastDuration: Int = 0
     private var endDate: Date? = nil
+    private var activeConfiguration: FocusModeOverlayConfiguration = .default
+
+    var isFocusActive: Bool {
+        guard let endDate else { return false }
+        return isShowing && !hasFinished && endDate.timeIntervalSinceNow > 0
+    }
 
     init() {
         // Observe screen parameter changes (resolution, arrangement, main screen changes)
@@ -49,27 +55,26 @@ final class LockOverlayManager {
     /// Show (or update) the overlay on all connected screens. Reuses existing windows.
     /// - Parameter duration: countdown in seconds to show the overlay content.
     func show(duration: Int) {
+        show(configuration: .default.with(duration: duration))
+    }
+
+    /// Show (or update) the overlay using a custom display configuration.
+    func show(configuration: FocusModeOverlayConfiguration) {
+        let normalizedConfiguration = configuration.normalized()
         let screens = NSScreen.screens
         isShowing = true
         hasFinished = false
-        endDate = Date().addingTimeInterval(TimeInterval(duration))
+        activeConfiguration = normalizedConfiguration
+        endDate = Date().addingTimeInterval(TimeInterval(normalizedConfiguration.duration))
         startBlockingInput()
-        lastDuration = duration
+        lastDuration = normalizedConfiguration.duration
         // Ensure a window exists and is sized for every screen
         for screen in screens {
             let displayID = Self.displayID(for: screen)
             let window = ensureWindow(for: screen)
 
             let remaining = max(0, Int((self.endDate ?? Date()).timeIntervalSinceNow.rounded()))
-            window.contentView = NSHostingView(rootView: LockOverlayView(duration: remaining) { [weak self] in
-                DispatchQueue.main.async {
-                    self?.hasFinished = true
-                    self?.endDate = nil
-                    self?.stopBlockingInput()
-                    // When finished, allow mouse events to pass through but keep the view mounted
-                    self?.overlayWindows[displayID]?.ignoresMouseEvents = true
-                }
-            })
+            window.contentView = makeOverlayView(remaining: remaining, displayID: displayID)
 
             // While showing, make sure clicks are blocked and window is visible.
             window.ignoresMouseEvents = false
@@ -182,14 +187,7 @@ final class LockOverlayManager {
 
             if isShowing && !hasFinished {
                 let remaining = max(0, Int(((self.endDate) ?? Date()).timeIntervalSinceNow.rounded()))
-                window.contentView = NSHostingView(rootView: LockOverlayView(duration: remaining) { [weak self] in
-                    DispatchQueue.main.async {
-                        self?.hasFinished = true
-                        self?.endDate = nil
-                        self?.stopBlockingInput()
-                        self?.overlayWindows[displayID]?.ignoresMouseEvents = true
-                    }
-                })
+                window.contentView = makeOverlayView(remaining: remaining, displayID: displayID)
                 window.ignoresMouseEvents = false
                 window.makeKeyAndOrderFront(nil)
             }
@@ -310,14 +308,7 @@ final class LockOverlayManager {
             let window = ensureWindow(for: screen)
             window.setFrame(screen.frame, display: true)
             window.ignoresMouseEvents = false
-            window.contentView = NSHostingView(rootView: LockOverlayView(duration: remaining) { [weak self] in
-                DispatchQueue.main.async {
-                    self?.hasFinished = true
-                    self?.endDate = nil
-                    self?.stopBlockingInput()
-                    self?.overlayWindows[displayID]?.ignoresMouseEvents = true
-                }
-            })
+            window.contentView = makeOverlayView(remaining: remaining, displayID: displayID)
             window.makeKeyAndOrderFront(nil)
         }
         
@@ -335,6 +326,19 @@ final class LockOverlayManager {
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
             self?.reloadOverlayState()
         }
+    }
+
+    private func makeOverlayView(remaining: Int, displayID: CGDirectDisplayID) -> NSHostingView<LockOverlayView> {
+        let configuration = activeConfiguration.with(duration: remaining)
+        return NSHostingView(rootView: LockOverlayView(configuration: configuration) { [weak self] in
+            DispatchQueue.main.async {
+                self?.hasFinished = true
+                self?.endDate = nil
+                self?.stopBlockingInput()
+                // When finished, allow mouse events to pass through but keep the view mounted.
+                self?.overlayWindows[displayID]?.ignoresMouseEvents = true
+            }
+        })
     }
 }
 

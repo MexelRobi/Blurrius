@@ -35,7 +35,7 @@ struct BlurriusApp: App {
 class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: MARK: Properties
     var statusItem: NSStatusItem!
-    
+    let LockoverlayManager = LockOverlayManager()
     let overlayManager = BlurOverlayManager()
     var hotkeyManager: GlobalHotkeyManager!
     let accessibilityManager = AccessibilityManager()
@@ -46,6 +46,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     var panelWindow: NSWindow?
     var hostingController: NSHostingController<BlurSettingsMenu>?
+    private var suppressNextPanelOpenUntil: Date?
 
     // MARK: MARK: Lifecycle
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -123,6 +124,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         globalOverlayManager = overlayManager
         atexit(BlurriusRestoreSystemUI)
     }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            guard let action = FocusModeURLParser.parse(url: url) else { continue }
+            switch action {
+            case .hide:
+                LockoverlayManager.hide()
+            case .show(let configuration):
+                guard !LockoverlayManager.isFocusActive else {
+                    print("Ignored focus URL while a focus session is already active: \(url.absoluteString)")
+                    continue
+                }
+                LockoverlayManager.show(configuration: configuration)
+            }
+        }
+    }
     
     func applicationWillTerminate(_ notification: Notification) {
         overlayManager.restoreOriginalSystemUIState()
@@ -177,8 +194,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func togglePanel() {
         if panelWindow == nil || panelWindow?.isVisible == false {
+            if let suppressUntil = suppressNextPanelOpenUntil, Date() < suppressUntil {
+                suppressNextPanelOpenUntil = nil
+                return
+            }
+            suppressNextPanelOpenUntil = nil
             showPanel()
             overlayManager.settingsMenuReloadID = UUID()
+            LockoverlayManager.clearRuntimeCaches()
         } else {
             closePanel()
         }
@@ -244,6 +267,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func handleAppDidResignActive() {
+        if panelWindow?.isVisible == true {
+            // Avoid immediate reopen when the same menu-bar click causes resign-active first.
+            suppressNextPanelOpenUntil = Date().addingTimeInterval(0.35)
+        }
         closePanel()
     }
 

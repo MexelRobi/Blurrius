@@ -4,10 +4,4 @@
    <FileRef
       location = "self:">
    </FileRef>
-   <FileRef
-      location = "group:View+CardStyle.swift">
-   </FileRef>
-   <FileRef
-      location = "group:NotificationName+Publisher.swift">
-   </FileRef>
 </Workspace>

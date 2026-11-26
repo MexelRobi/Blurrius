@@ -15,6 +15,10 @@ struct LockOverlayView: View {
     @State private var isActive: Bool = true
 
     let onFinish: () -> Void
+    let iconSystemName: String
+    let title: String
+    let message: String?
+    let finishedText: String
 
     // Timer
     @State private var timer: Timer? = nil
@@ -32,9 +36,13 @@ struct LockOverlayView: View {
         }
     }
 
-    init(duration: Int, onFinish: @escaping () -> Void) {
-        self._remainingSeconds = State(initialValue: duration)
+    init(configuration: FocusModeOverlayConfiguration, onFinish: @escaping () -> Void) {
+        self._remainingSeconds = State(initialValue: configuration.duration)
         self.onFinish = onFinish
+        self.iconSystemName = configuration.iconSystemName
+        self.title = configuration.title
+        self.message = configuration.message
+        self.finishedText = configuration.finishedText
     }
 
     var body: some View {
@@ -56,13 +64,23 @@ struct LockOverlayView: View {
     // MARK: - Visible Content
     private var content: some View {
         VStack(spacing: 20) {
-            Image(systemName: "lock.fill")
+            Image(systemName: iconSystemName)
                 .font(Font.system(size: 200, weight: .bold))
                 .foregroundColor(.white)
 
-            Text("Focus Mode")
+            Text(title)
                 .font(Font.system(size: 100, weight: .bold))
                 .foregroundColor(.white)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+
+            if let message {
+                Text(message)
+                    .font(.system(.title2, design: .rounded))
+                    .foregroundColor(.white.opacity(0.9))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 60)
+            }
 
             if remainingSeconds > 0 {
                 Text(formattedTime(from: remainingSeconds))
@@ -70,7 +88,7 @@ struct LockOverlayView: View {
                     .foregroundColor(.white)
                 
             } else {
-                Text("Time is up")
+                Text(finishedText)
                     .font(.system(.largeTitle, design: .monospaced))
                     .foregroundColor(.white)
                     

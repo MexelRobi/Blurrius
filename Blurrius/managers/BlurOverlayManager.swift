@@ -1,6 +1,126 @@
 #if os(macOS)
 import AppKit
 import Combine
+import Foundation
+
+private final class GrainPatternLayer: CALayer {
+    private let grainImage: CGImage
+    private let seed: UInt64
+
+    // < 1.0 macht die Körnung sichtbar feiner.
+    var patternScale: CGFloat = 0.5 {
+        didSet { setNeedsDisplay() }
+    }
+
+    init(grainImage: CGImage, seed: UInt64) {
+        self.grainImage = grainImage
+        self.seed = seed
+        super.init()
+        needsDisplayOnBoundsChange = true
+        isOpaque = false
+        minificationFilter = .nearest
+        magnificationFilter = .nearest
+    }
+
+    override init(layer: Any) {
+        if let layer = layer as? GrainPatternLayer {
+            self.grainImage = layer.grainImage
+            self.seed = layer.seed
+            self.patternScale = layer.patternScale
+        } else {
+            self.grainImage = NSImage(size: .zero).cgImage(forProposedRect: nil, context: nil, hints: nil) ?? {
+                // Fallback wird nie gezeichnet, nur zur Initialisierungspflicht.
+                let colorSpace = CGColorSpaceCreateDeviceRGB()
+                return CGContext(
+                    data: nil,
+                    width: 1,
+                    height: 1,
+                    bitsPerComponent: 8,
+                    bytesPerRow: 4,
+                    space: colorSpace,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                )!.makeImage()!
+            }()
+            self.seed = 0
+        }
+        super.init(layer: layer)
+    }
+
+    required init?(coder: NSCoder) {
+        return nil
+    }
+
+    override func draw(in ctx: CGContext) {
+        let scale = max(contentsScale, 1)
+        let tileSize = CGSize(
+            width: max((CGFloat(grainImage.width) / scale) * patternScale, 1),
+            height: max((CGFloat(grainImage.height) / scale) * patternScale, 1)
+        )
+
+        // Rotationssicher aufziehen: weniger Tiles als Overlap-Grid, aber weiterhin lückenlos.
+        let rotationSafeScale = CGFloat(2.0.squareRoot())
+        let strideX = max(tileSize.width, 1)
+        let strideY = max(tileSize.height, 1)
+        let drawSize = CGSize(
+            width: tileSize.width * rotationSafeScale,
+            height: tileSize.height * rotationSafeScale
+        )
+
+        // Overscan damit rotierte Tiles den gesamten sichtbaren Bereich überdecken.
+        let overscan = hypot(drawSize.width, drawSize.height)
+        let startX = -overscan
+        let endX = bounds.width + overscan
+        let startY = -overscan
+        let endY = bounds.height + overscan
+
+        ctx.interpolationQuality = .none
+        var row = 0
+        var y = startY
+        while y < endY {
+            var column = 0
+            var x = startX
+            while x < endX {
+                let center = CGPoint(x: x + tileSize.width * 0.5, y: y + tileSize.height * 0.5)
+                let angle = randomAngle(column: column, row: row)
+
+                ctx.saveGState()
+                ctx.translateBy(x: center.x, y: center.y)
+                ctx.rotate(by: angle)
+                ctx.draw(
+                    grainImage,
+                    in: CGRect(
+                        x: -drawSize.width * 0.5,
+                        y: -drawSize.height * 0.5,
+                        width: drawSize.width,
+                        height: drawSize.height
+                    )
+                )
+                ctx.restoreGState()
+
+                x += strideX
+                column += 1
+            }
+            y += strideY
+            row += 1
+        }
+    }
+
+    private func randomAngle(column: Int, row: Int) -> CGFloat {
+        let mixed = mix(seed: seed, x: UInt64(bitPattern: Int64(column)), y: UInt64(bitPattern: Int64(row)))
+        let unit = Double(mixed) / Double(UInt64.max)
+        return CGFloat(unit * (Double.pi * 2))
+    }
+
+    private func mix(seed: UInt64, x: UInt64, y: UInt64) -> UInt64 {
+        var value = seed ^ (x &* 0x9E37_79B9_7F4A_7C15) ^ (y &* 0xC2B2_AE3D_27D4_EB4F)
+        value ^= value >> 30
+        value &*= 0xBF58_476D_1CE4_E5B9
+        value ^= value >> 27
+        value &*= 0x94D0_49BB_1331_11EB
+        value ^= value >> 31
+        return value
+    }
+}
 
 private enum SystemUIBackupKeys {
     static let dock = "systemUI.original.dockAutohide"
@@ -17,6 +137,7 @@ final class BlurOverlayManager: ObservableObject {
 
     
     @Published var settingsMenuReloadID = UUID()
+    private let grainSeed: UInt64 = .random(in: UInt64.min...UInt64.max)
     
     // MARK: MARK: Published State
     // MARK: MARK: - State Guards
@@ -363,8 +484,14 @@ final class BlurOverlayManager: ObservableObject {
                     grainLayers[id] = new
                     layer = new
                 }
+                if let grainLayer = layer as? GrainPatternLayer {
+                    let scale = backingScale(for: view)
+                    if grainLayer.contentsScale != scale {
+                        grainLayer.contentsScale = scale
+                        grainLayer.setNeedsDisplay()
+                    }
+                }
                 layer.opacity = Float(grainIntensity)
-                layer.setNeedsDisplay()
             } else if let existing = grainLayers[id] {
                 existing.removeFromSuperlayer()
                 grainLayers.removeValue(forKey: id)
@@ -691,12 +818,23 @@ final class BlurOverlayManager: ObservableObject {
     }
 
     private func makeGrainLayer(for view: NSVisualEffectView) -> CALayer? {
-        guard let img = NSImage(named: "grain") else { return nil }
-        let l = CALayer()
-        l.frame = view.bounds
-        l.backgroundColor = NSColor(patternImage: img).cgColor
-        l.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
-        return l
+        guard
+            let img = NSImage(named: "grain"),
+            let cgImage = img.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        else { return nil }
+
+        let layer = GrainPatternLayer(grainImage: cgImage, seed: grainSeed)
+        layer.frame = view.bounds
+        layer.contentsScale = backingScale(for: view)
+        layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        return layer
+    }
+
+    private func backingScale(for view: NSView) -> CGFloat {
+        view.window?.backingScaleFactor
+            ?? view.window?.screen?.backingScaleFactor
+            ?? NSScreen.main?.backingScaleFactor
+            ?? 2
     }
 
     // MARK: MARK: Frontmost Handling
@@ -746,7 +884,6 @@ final class BlurOverlayManager: ObservableObject {
                 // Muss sichtbar sein
                 let alpha = ($0[kCGWindowAlpha as String] as? Double) ?? 0
                 guard alpha > 0 else { return false }
-
                 // NUR normale Fenster (kein Menü, kein Hover, kein Popover)
                 let layer = ($0[kCGWindowLayer as String] as? Int) ?? 0
                 guard layer == 0 else { return false }
@@ -816,4 +953,3 @@ final class BlurOverlayManager: ObservableObject {
     }
 }
 #endif
-
