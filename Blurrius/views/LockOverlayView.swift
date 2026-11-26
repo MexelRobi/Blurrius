@@ -102,6 +102,10 @@ struct LockOverlayView: View {
     // MARK: - Logic
     private func start() {
         guard timer == nil else { return }
+        if remainingSeconds <= 0 {
+            finishOnce()
+            return
+        }
         let newTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             if remainingSeconds > 0 {
                 remainingSeconds -= 1

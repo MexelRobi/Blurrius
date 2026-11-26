@@ -37,7 +37,6 @@ struct BlurSettingsMenu: View {
     @State private var isDockSettingsExpanded: Bool = false
     @State private var isColorSettingsExpanded: Bool = false
     private let accessibilityManager = AccessibilityManager()
-    private let lockManager = LockOverlayManager()
     @State var settingsReloadID = UUID()
     @State private var lastAXTrusted: Bool? = nil
     

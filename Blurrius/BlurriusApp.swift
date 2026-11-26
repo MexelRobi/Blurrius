@@ -35,7 +35,7 @@ struct BlurriusApp: App {
 class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: MARK: Properties
     var statusItem: NSStatusItem!
-    let LockoverlayManager = LockOverlayManager()
+    let LockoverlayManager = LockOverlayManager.shared
     let overlayManager = BlurOverlayManager()
     var hotkeyManager: GlobalHotkeyManager!
     let accessibilityManager = AccessibilityManager()

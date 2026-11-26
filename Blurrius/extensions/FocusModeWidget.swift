@@ -18,7 +18,7 @@ struct FocusModeWidget: View {
     @State private var minutesText: String = "01"
     @State private var secondsText: String = "00"
     
-    private let lockManager = LockOverlayManager()
+    private let lockManager = LockOverlayManager.shared
     
     private func syncTextsFromDuration() {
         let clamped = max(0, duration)

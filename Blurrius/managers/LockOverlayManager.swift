@@ -6,6 +6,8 @@ import SkyLightWindow
 /// Manages a persistent overlay window on all connected displays. The windows are created once and reused.
 /// After the countdown finishes, the SwiftUI content is cleared and mouse events are let through.
 final class LockOverlayManager {
+    static let shared = LockOverlayManager()
+
     // Global event tap to block all input while overlay is active
     private var eventTap: CFMachPort? = nil
     private var eventTapRunLoopSource: CFRunLoopSource? = nil
@@ -70,11 +72,10 @@ final class LockOverlayManager {
         lastDuration = normalizedConfiguration.duration
         // Ensure a window exists and is sized for every screen
         for screen in screens {
-            let displayID = Self.displayID(for: screen)
             let window = ensureWindow(for: screen)
 
             let remaining = max(0, Int((self.endDate ?? Date()).timeIntervalSinceNow.rounded()))
-            window.contentView = makeOverlayView(remaining: remaining, displayID: displayID)
+            window.contentView = makeOverlayView(remaining: remaining)
 
             // While showing, make sure clicks are blocked and window is visible.
             window.ignoresMouseEvents = false
@@ -89,6 +90,28 @@ final class LockOverlayManager {
     /// Clears the content but keeps the windows alive for reuse. Also lets mouse events pass through.
     func hide() {
         isShowing = false
+        expireOverlayUsingTimerFlow()
+    }
+
+    /// Simulates an immediate countdown expiry so hide uses the same completion path
+    /// as a naturally finished timer.
+    private func expireOverlayUsingTimerFlow() {
+        guard !overlayWindows.isEmpty else {
+            applyFinishedStateToOverlayWindows()
+            return
+        }
+
+        hasFinished = false
+        endDate = Date()
+
+        for (_, window) in overlayWindows {
+            window.contentView = makeOverlayView(remaining: 0)
+        }
+    }
+
+    /// Matches the behavior used when the countdown reaches zero: stop input blocking,
+    /// keep windows mounted, and only allow mouse events to pass through.
+    private func applyFinishedStateToOverlayWindows() {
         hasFinished = true
         endDate = nil
         stopBlockingInput()
@@ -180,14 +203,13 @@ final class LockOverlayManager {
         let screens = NSScreen.screens
         // Ensure a window for every current screen and update frames
         for screen in screens {
-            let displayID = Self.displayID(for: screen)
             let window = ensureWindow(for: screen)
             window.setFrame(screen.frame, display: true)
             window.setFrameAutosaveName("") // ensure no autosave interferes
 
             if isShowing && !hasFinished {
                 let remaining = max(0, Int(((self.endDate) ?? Date()).timeIntervalSinceNow.rounded()))
-                window.contentView = makeOverlayView(remaining: remaining, displayID: displayID)
+                window.contentView = makeOverlayView(remaining: remaining)
                 window.ignoresMouseEvents = false
                 window.makeKeyAndOrderFront(nil)
             }
@@ -290,12 +312,7 @@ final class LockOverlayManager {
         let remaining = max(0, Int((endDate ?? Date()).timeIntervalSinceNow.rounded()))
         
         if remaining <= 0 {
-            hasFinished = true
-            endDate = nil
-            stopBlockingInput()
-            for (_, window) in overlayWindows {
-                window.ignoresMouseEvents = true
-            }
+            applyFinishedStateToOverlayWindows()
             return
         }
         
@@ -304,11 +321,10 @@ final class LockOverlayManager {
         let screens = NSScreen.screens
         
         for screen in screens {
-            let displayID = Self.displayID(for: screen)
             let window = ensureWindow(for: screen)
             window.setFrame(screen.frame, display: true)
             window.ignoresMouseEvents = false
-            window.contentView = makeOverlayView(remaining: remaining, displayID: displayID)
+            window.contentView = makeOverlayView(remaining: remaining)
             window.makeKeyAndOrderFront(nil)
         }
         
@@ -328,15 +344,11 @@ final class LockOverlayManager {
         }
     }
 
-    private func makeOverlayView(remaining: Int, displayID: CGDirectDisplayID) -> NSHostingView<LockOverlayView> {
+    private func makeOverlayView(remaining: Int) -> NSHostingView<LockOverlayView> {
         let configuration = activeConfiguration.with(duration: remaining)
         return NSHostingView(rootView: LockOverlayView(configuration: configuration) { [weak self] in
             DispatchQueue.main.async {
-                self?.hasFinished = true
-                self?.endDate = nil
-                self?.stopBlockingInput()
-                // When finished, allow mouse events to pass through but keep the view mounted.
-                self?.overlayWindows[displayID]?.ignoresMouseEvents = true
+                self?.applyFinishedStateToOverlayWindows()
             }
         })
     }
