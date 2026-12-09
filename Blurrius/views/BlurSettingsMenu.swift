@@ -1,6 +1,40 @@
 import SwiftUI
 import MRPKGUpdater
 import ServiceManagement
+import UniformTypeIdentifiers
+
+private struct HoverResetValueLabel: View {
+    let value: String
+    let onReset: () -> Void
+    @State private var isHovering = false
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            Text(value)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .opacity(isHovering ? 0 : 1)
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.18), onReset)
+            } label: {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, alignment: .trailing)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Reset to default")
+            .opacity(isHovering ? 1 : 0)
+            .allowsHitTesting(isHovering)
+        }
+        .frame(width: 44, alignment: .trailing)
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
+        .animation(.easeInOut(duration: 0.18), value: isHovering)
+    }
+}
 
 // MARK: MARK: - BlurSettingsMenu
 struct BlurSettingsMenu: View {
@@ -9,14 +43,6 @@ struct BlurSettingsMenu: View {
     @AppStorage("autoCheckUpdates") private var autoCheckUpdates: Bool = true
     @State private var isChecking = false
     @State private var refresh = false
-    
-    let materials: [(String, NSVisualEffectView.Material)] = [
-        ("Light", .light),
-        ("Dark", .dark),
-        ("Medium Light", .mediumLight),
-        ("Ultra Dark", .ultraDark),
-        ("Appearance Based", .appearanceBased),
-    ]
     
     let presetColors: [NSColor] = [
         .systemBlue,
@@ -27,7 +53,8 @@ struct BlurSettingsMenu: View {
         .systemYellow,
         .systemGreen,
         .systemGray,
-        .black
+        .black,
+        .white
     ]
     
     @State private var isAXTrusted: Bool = false
@@ -141,40 +168,6 @@ struct BlurSettingsMenu: View {
                             .frame(height: 50)
                             .cardStyle(cornerRadius: 50, padding: 0)
                         
-                        // MARK: MARK: Theme Section
-                        VStack(alignment: .leading) {
-                            Button(action: {
-                                // MARK: Find current index in materials
-                                let currentIndex = materials.firstIndex(where: { $0.1 == manager.blurMaterial }) ?? 0
-                                let nextIndex = (currentIndex + 1) % materials.count
-                                let nextMaterial = materials[nextIndex].1
-                                manager.blurMaterial = nextMaterial
-                                manager.updateOverlays()
-                            }) {
-                                HStack(spacing: 8) {
-                                    Text("Theme")
-                                        .font(.headline)
-                                    Spacer()
-                                    // MARK: Show current theme name
-                                    let currentName = materials.first(where: { $0.1 == manager.blurMaterial })?.0 ?? "Unknown"
-                                    Text(currentName)
-                                        .font(.caption)
-                                        .padding(6)
-                                        .background(Color.gray.opacity(0.2))
-                                        .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
-                                        .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
-                                        .cornerRadius(6)
-                                    Image(systemName: "arrow.2.circlepath")
-                                        .imageScale(.medium)
-                                        .foregroundStyle(.secondary)
-                                        .help("Click to cycle themes")
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .help("Click to cycle through themes")
-                        }
-                        .cardStyle(cornerRadius: 50)
-                        
                         // MARK: MARK: Sliders & Colors
                         VStack(alignment: .leading, spacing: 12) {
                             
@@ -192,16 +185,35 @@ struct BlurSettingsMenu: View {
                                     
                                     Text("Blur")
                                         .font(.headline)
+                                        .frame(width: 90, alignment: .leading)
                                     
-                                    Slider(value: Binding(
-                                        get: { manager.blurStrength },
-                                        set: { newValue in
-                                            manager.blurStrength = newValue
-                                            manager.updateOverlays()
-                                        }
-                                    ), in: 0.8...1)
+                                    Slider(value: $manager.blurStrength, in: 2...80)
+                                        .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
+                                        .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
+                                    HoverResetValueLabel(value: "\(Int(manager.blurStrength)) px") {
+                                        manager.blurStrength = 40
+                                    }
+                                }
+                            }
+
+                            HStack(spacing: 13) {
+                                Circle()
+                                    .fill(Color.clear)
+                                    .frame(width: 30, height: 30)
+                                    .background(
+                                        Image(systemName: "circle.lefthalf.filled")
+                                            .imageScale(.large)
+                                            .bold()
+                                            .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
+                                    )
+                                Text("Saturation")
+                                    .font(.headline)
+                                    .frame(width: 90, alignment: .leading)
+                                Slider(value: $manager.backdropSaturation, in: 0...2)
                                     .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
                                     .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
+                                HoverResetValueLabel(value: String(format: "%.2f×", Double(manager.backdropSaturation))) {
+                                    manager.backdropSaturation = 1.0
                                 }
                             }
                             
@@ -214,6 +226,7 @@ struct BlurSettingsMenu: View {
                                         
                                         Text("Color")
                                             .font(.headline)
+                                            .frame(width: 90, alignment: .leading)
                                         
                                         Slider(value: $opacity, in: 0...0.75) { _ in
                                             manager.overlayColor = manager.overlayColor.withAlphaComponent(CGFloat(opacity))
@@ -221,6 +234,11 @@ struct BlurSettingsMenu: View {
                                         }
                                         .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
                                         .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
+                                        HoverResetValueLabel(value: String(format: "%.3f", opacity)) {
+                                            opacity = 0.001
+                                            manager.overlayColor = manager.overlayColor.withAlphaComponent(0.001)
+                                            manager.updateOverlays()
+                                        }
                                     }
                                     .contentShape(Rectangle())
                                     .onTapGesture {
@@ -253,6 +271,9 @@ struct BlurSettingsMenu: View {
                                                     Circle()
                                                         .fill(Color(nsColor: color.withAlphaComponent(1.0)))
                                                         .frame(width: 20, height: 20)
+                                                        .overlay {
+                                                            Circle().strokeBorder(Color.secondary.opacity(0.3), lineWidth: 1)
+                                                        }
                                                         .onTapGesture {
                                                             manager.overlayColor = color.withAlphaComponent(CGFloat(opacity))
                                                             manager.updateOverlays()
@@ -286,6 +307,7 @@ struct BlurSettingsMenu: View {
                                     
                                     Text("Grain")
                                         .font(.headline)
+                                        .frame(width: 90, alignment: .leading)
                                     
                                     Slider(value: Binding(
                                         get: { manager.grainIntensity },
@@ -296,6 +318,9 @@ struct BlurSettingsMenu: View {
                                     ), in: 0...0.1)
                                     .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
                                     .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
+                                    HoverResetValueLabel(value: String(format: "%.2f", Double(manager.grainIntensity))) {
+                                        manager.grainIntensity = 0.0
+                                    }
                                 }
                             }
                         }
@@ -422,7 +447,7 @@ struct BlurSettingsMenu: View {
                                     Spacer()
                                     Button(action: {
                                         let panel = NSOpenPanel()
-                                        panel.allowedFileTypes = ["app"]
+                                        panel.allowedContentTypes = [.applicationBundle]
                                         panel.allowsMultipleSelection = true
                                         panel.canChooseDirectories = false
                                         panel.canChooseFiles = true
@@ -620,7 +645,7 @@ struct BlurSettingsMenu: View {
                                             manager.appHidesMenuBar = true
                                         }
                                     }
-                                    .animation(.easeInOut)
+                                    .animation(.easeInOut, value: manager.appHidesDock || manager.appHidesMenuBar)
                                 }
                                 .cardStyle(cornerRadius: 30)
                             }
@@ -639,6 +664,9 @@ struct BlurSettingsMenu: View {
                                         .font(.headline)
                                     
                                     Spacer()
+                                    Toggle("On", isOn: $manager.isFlashlightEnabled)
+                                        .toggleStyle(.switch)
+                                        .controlSize(.small)
                                 }
                                 .padding(.leading, 3)
                                 // Radius slider (always visible)
@@ -667,12 +695,6 @@ struct BlurSettingsMenu: View {
                             }
                             .animation(.easeInOut, value: manager.flashlightRadius)
                             .cardStyle(cornerRadius: 30)
-                            .onAppear {
-                                if !manager.isFlashlightEnabled {
-                                    manager.isFlashlightEnabled = true
-                                    manager.updateOverlays()
-                                }
-                            }
                             
                             // MARK: Updates Section
                             VStack(alignment: .leading, spacing: 8) {

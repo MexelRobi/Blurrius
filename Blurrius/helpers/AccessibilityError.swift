@@ -24,7 +24,7 @@ private enum AccessibilityError: Error, LocalizedError {
 }
 
 // MARK: MARK: Manager
-nonisolated final class AccessibilityManager {
+nonisolated final class AccessibilityManager: @unchecked Sendable {
     // MARK: MARK: Callbacks
     var onPermissionChange: (() -> Void)?
 

@@ -208,7 +208,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showPanel() {
-        guard let button = statusItem.button else { return }
+        guard statusItem.button != nil else { return }
 
         let contentView = BlurSettingsMenu(manager: overlayManager)
         let hostingController = NSHostingController(rootView: contentView)
