@@ -36,102 +36,175 @@ private struct HoverResetValueLabel: View {
     }
 }
 
+private struct SettingsSectionHeader<Trailing: View>: View {
+    let icon: String
+    let title: String
+    private let trailing: Trailing
+
+    init(icon: String, title: String, @ViewBuilder trailing: () -> Trailing) {
+        self.icon = icon
+        self.title = title
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 13) {
+                Image(systemName: icon)
+                    .imageScale(.large)
+                    .bold()
+                    .frame(width: 30, height: 30)
+                Text(title)
+                    .font(.headline)
+                Spacer(minLength: 0)
+                trailing
+            }
+            Divider()
+                .padding(.top, 8)
+        }
+    }
+}
+
+private extension SettingsSectionHeader where Trailing == EmptyView {
+    init(icon: String, title: String) {
+        self.init(icon: icon, title: title) { EmptyView() }
+    }
+}
+
+private struct SettingsAddButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "plus")
+                .font(.system(size: 14, weight: .bold))
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(Color.secondary.opacity(0.18)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct SettingsRemoveButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "minus.circle.fill")
+                .font(.system(size: 16))
+                .foregroundStyle(.secondary)
+                .frame(width: 28, height: 28)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct DockSelectionRow: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                Spacer()
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary.opacity(0.35))
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.primary.opacity(isSelected ? 0.12 : 0.04))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 private struct AppGroupsCard: View {
     @ObservedObject var manager: BlurOverlayManager
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Circle()
-                    .fill(Color.clear)
-                    .frame(width: 30, height: 30)
-                    .background(
-                        Image(systemName: "person.3.fill")
-                            .imageScale(.large)
-                            .bold()
-                    )
-                Text("App Groups")
-                    .font(.headline)
-                Spacer()
-                Button {
+            SettingsSectionHeader(icon: "person.3.fill", title: "App Groups") {
+                SettingsAddButton {
                     manager.createAppGroup(name: "New Group")
-                } label: {
-                    Image(systemName: "plus")
-                        .foregroundStyle(.secondary)
-                        .font(.system(size: 24))
-                        .frame(width: 40, height: 40)
-                        .background(Circle().fill(Color.gray.opacity(0.2)))
                 }
-                .buttonStyle(.plain)
             }
 
             ForEach($manager.appGroups) { $group in
-                Divider()
-                HStack {
-                    TextField("Group name", text: $group.name)
-                        .textFieldStyle(.plain)
-                    Spacer()
-                    Button {
-                        manager.deleteAppGroup(id: group.id)
-                    } label: {
-                        Image(systemName: "trash")
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Delete group")
-                }
-                .padding(.vertical, 6)
-
-                ForEach(group.bundleIDs, id: \.self) { bundleID in
+                VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-                            Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path))
-                                .resizable()
-                                .frame(width: 24, height: 24)
-                                .cornerRadius(4)
-                            Text(Bundle(url: appURL)?.object(forInfoDictionaryKey: "CFBundleName") as? String ?? bundleID)
-                                .lineLimit(1)
-                        } else {
-                            Text(bundleID)
-                                .lineLimit(1)
-                        }
+                        TextField("Group name", text: $group.name)
+                            .textFieldStyle(.plain)
                         Spacer()
                         Button {
-                            manager.removeApp(bundleID: bundleID, from: group.id)
+                            manager.deleteAppGroup(id: group.id)
                         } label: {
-                            Image(systemName: "minus")
+                            Image(systemName: "trash")
                                 .foregroundStyle(.secondary)
-                                .font(.system(size: 20))
-                                .frame(width: 40, height: 40)
-                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .help("Delete group")
                     }
-                    .padding(.vertical, 4)
-                }
 
-                Button {
-                    let groupID = group.id
-                    let panel = NSOpenPanel()
-                    panel.allowedContentTypes = [.applicationBundle]
-                    panel.allowsMultipleSelection = true
-                    panel.canChooseDirectories = false
-                    panel.canChooseFiles = true
-                    panel.begin { response in
-                        guard response == .OK else { return }
-                        for url in panel.urls {
-                            if let bundleID = Bundle(url: url)?.bundleIdentifier {
-                                manager.addApp(bundleID: bundleID, to: groupID)
+                    ForEach(group.bundleIDs, id: \.self) { bundleID in
+                        HStack {
+                            if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+                                Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path))
+                                    .resizable()
+                                    .frame(width: 24, height: 24)
+                                    .cornerRadius(4)
+                                Text(Bundle(url: appURL)?.object(forInfoDictionaryKey: "CFBundleName") as? String ?? bundleID)
+                                    .lineLimit(1)
+                            } else {
+                                Text(bundleID)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            SettingsRemoveButton {
+                                manager.removeApp(bundleID: bundleID, from: group.id)
                             }
                         }
+                        .padding(.vertical, 2)
                     }
-                } label: {
-                    Label("Add App", systemImage: "plus")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+
+                    Button {
+                        let groupID = group.id
+                        let panel = NSOpenPanel()
+                        panel.allowedContentTypes = [.applicationBundle]
+                        panel.allowsMultipleSelection = true
+                        panel.canChooseDirectories = false
+                        panel.canChooseFiles = true
+                        panel.begin { response in
+                            guard response == .OK else { return }
+                            for url in panel.urls {
+                                if let bundleID = Bundle(url: url)?.bundleIdentifier {
+                                    manager.addApp(bundleID: bundleID, to: groupID)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 14, weight: .bold))
+                                .frame(width: 30, height: 30)
+                                .background(Circle().fill(Color.secondary.opacity(0.18)))
+                            Text("Add App")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-                .padding(.vertical, 4)
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.primary.opacity(0.05)))
             }
         }
         .cardStyle(cornerRadius: 30)
@@ -491,22 +564,7 @@ struct BlurSettingsMenu: View {
                             
                             // MARK: General Section
                             VStack(alignment: .leading, spacing: 8) {
-                                HStack(spacing: 13) {
-                                    Circle()
-                                        .fill(Color.clear)
-                                        .frame(width: 30, height: 30)
-                                        .background(
-                                            Image(systemName: "person.fill")
-                                                .imageScale(.large)
-                                                .bold()
-                                        )
-                                    
-                                    Text("General")
-                                        .font(.headline)
-                                    
-                                }
-                                .padding(.bottom)
-                                Divider()
+                                SettingsSectionHeader(icon: "person.fill", title: "General")
                                 
                                 Toggle("Start at Login", isOn: Binding(
                                     get: {
@@ -528,26 +586,14 @@ struct BlurSettingsMenu: View {
                                 ))
                                 .padding(.vertical)
                                 .foregroundStyle(.secondary)
-                                .controlSize(.mini)
+                                .controlSize(.small)
                             }
                             .cardStyle(cornerRadius: 30)
                             
                             // MARK:ignored Apps
                             VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Circle()
-                                        .fill(Color.clear)
-                                        .frame(width: 30, height: 30)
-                                        .background(
-                                            Image(systemName: "app.dashed")
-                                                .imageScale(.large)
-                                                .bold()
-                                        )
-                                    Text("Ignored Apps")
-                                        .font(.headline)
-                                    
-                                    Spacer()
-                                    Button(action: {
+                                SettingsSectionHeader(icon: "app.dashed", title: "Ignored Apps") {
+                                    SettingsAddButton {
                                         let panel = NSOpenPanel()
                                         panel.allowedContentTypes = [.applicationBundle]
                                         panel.allowsMultipleSelection = true
@@ -563,17 +609,10 @@ struct BlurSettingsMenu: View {
                                                 }
                                             }
                                         }
-                                    }) {
-                                        Image(systemName: "plus")
-                                            .foregroundStyle(.secondary)
-                                            .font(.system(size: 24)) // MARK: Icon größer machen
-                                            .frame(width: 40, height: 40) // MARK: Klickbereich größer
-                                            .background(Circle().fill(Color.gray.opacity(0.2)))
                                     }
                                 }
                                 
                                 ForEach(manager.ignoredApps, id: \.self) { bundleID in
-                                    Divider()
                                     HStack {
                                         if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
                                             // MARK: App Icon
@@ -591,21 +630,13 @@ struct BlurSettingsMenu: View {
                                             Text(bundleID)
                                         }
                                         Spacer()
-                                        Button {
+                                        SettingsRemoveButton {
                                             if let index = manager.ignoredApps.firstIndex(of: bundleID) {
                                                 manager.ignoredApps.remove(at: index)
                                             }
-                                        } label: {
-                                            Image(systemName: "minus")
-                                                .foregroundStyle(.secondary)
-                                                .font(.system(size: 20))
-                                                .frame(width: 60, height: 60)
-                                                .background(Rectangle().fill(.black.opacity(0.01)))
                                         }
-                                        .frame(width: 20, height: 20)
-                                        .contentShape(Rectangle())
                                     }
-                                    .padding(.vertical)
+                                    .padding(.vertical, 4)
                                 }
                             }
                             .cardStyle(cornerRadius: 30)
@@ -614,21 +645,7 @@ struct BlurSettingsMenu: View {
                             
                             if !isDockSettingsExpanded {
                                 VStack(alignment: .leading) {
-                                    HStack(spacing: 13) {
-                                        Circle()
-                                            .fill(Color.clear)
-                                            .frame(width: 30, height: 30)
-                                            .background(
-                                                Image(systemName: "menubar.dock.rectangle")
-                                                    .imageScale(.large)
-                                                    .bold()
-                                            )
-                                        
-                                        Text("Dock Settings")
-                                            .font(.headline)
-                                        
-                                        
-                                        Spacer()
+                                    SettingsSectionHeader(icon: "menubar.dock.rectangle", title: "Dock Settings") {
                                         Image(systemName: "chevron.right")
                                             .bold()
                                     }
@@ -643,21 +660,7 @@ struct BlurSettingsMenu: View {
                             } else {
                                 VStack(alignment: .leading, spacing: 12) {
                                     // MARK: Back header
-                                    HStack(spacing: 13) {
-                                        Circle()
-                                            .fill(Color.clear)
-                                            .frame(width: 30, height: 30)
-                                            .background(
-                                                Image(systemName: "menubar.dock.rectangle")
-                                                    .imageScale(.large)
-                                                    .bold()
-                                            )
-                                        
-                                        Text("Dock Settings")
-                                            .font(.headline)
-                                        
-                                        
-                                        Spacer()
+                                    SettingsSectionHeader(icon: "menubar.dock.rectangle", title: "Dock Settings") {
                                         Image(systemName: "chevron.down")
                                             .bold()
                                     }
@@ -668,83 +671,33 @@ struct BlurSettingsMenu: View {
                                         }
                                     }
                                     
-                                    Divider()
-                                    
                                     // MARK: Dock behavior selection
                                     VStack(alignment: .leading, spacing: 8) {
-                                        HStack {
-                                            Text("Don't hide anything")
-                                                .padding(8)
-                                            Spacer()
-                                            Image(systemName: "checkmark.seal.fill")
-                                                .foregroundStyle(!manager.appHidesDock && !manager.appHidesMenuBar ? Color.green : Color.clear)
-                                                .padding(8)
-                                        }
-                                        .contentShape(Rectangle())
-                                        
-                                        .background {
-                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                .stroke(style: StrokeStyle(lineWidth: 1, dash: [10, 5]), )
-                                                .fill(!manager.appHidesDock && !manager.appHidesMenuBar ? .secondary : Color.clear)
-                                        }
-                                        .onTapGesture {
+                                        DockSelectionRow(
+                                            title: "Don't hide anything",
+                                            isSelected: !manager.appHidesDock && !manager.appHidesMenuBar
+                                        ) {
                                             manager.appHidesDock = false
                                             manager.appHidesMenuBar = false
                                         }
-                                        HStack {
-                                            Text("Hide dock")
-                                                .padding(8)
-                                            Spacer()
-                                            Image(systemName: "checkmark.seal.fill")
-                                                .foregroundStyle(manager.appHidesDock && !manager.appHidesMenuBar ? Color.green : Color.clear)
-                                                .padding(8)
-                                        }
-                                        .contentShape(Rectangle())
-                                        
-                                        .background {
-                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                .stroke(style: StrokeStyle(lineWidth: 1, dash: [10, 5]), )
-                                                .fill(manager.appHidesDock && !manager.appHidesMenuBar ? .secondary : Color.clear)
-                                        }
-                                        .onTapGesture {
+                                        DockSelectionRow(
+                                            title: "Hide dock",
+                                            isSelected: manager.appHidesDock && !manager.appHidesMenuBar
+                                        ) {
                                             manager.appHidesDock = true
                                             manager.appHidesMenuBar = false
                                         }
-                                        HStack {
-                                            Text("Hide menubar")
-                                                .padding(8)
-                                            Spacer()
-                                            Image(systemName: "checkmark.seal.fill")
-                                                .foregroundStyle(!manager.appHidesDock && manager.appHidesMenuBar ? Color.green : Color.clear)
-                                                .padding(8)
-                                        }
-                                        .contentShape(Rectangle())
-                                        
-                                        .background {
-                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                .stroke(style: StrokeStyle(lineWidth: 1, dash: [10, 5]), )
-                                                .fill(!manager.appHidesDock && manager.appHidesMenuBar ? .secondary : Color.clear)
-                                        }
-                                        .onTapGesture {
+                                        DockSelectionRow(
+                                            title: "Hide menubar",
+                                            isSelected: !manager.appHidesDock && manager.appHidesMenuBar
+                                        ) {
                                             manager.appHidesDock = false
                                             manager.appHidesMenuBar = true
                                         }
-                                        HStack {
-                                            Text("Hide both")
-                                                .padding(8)
-                                            Spacer()
-                                            Image(systemName: "checkmark.seal.fill")
-                                                .foregroundStyle(manager.appHidesDock && manager.appHidesMenuBar ? Color.green : Color.clear)
-                                                .padding(8)
-                                        }
-                                        .contentShape(Rectangle())
-                                        
-                                        .background {
-                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                .stroke(style: StrokeStyle(lineWidth: 1, dash: [10, 5]), )
-                                                .fill(manager.appHidesDock && manager.appHidesMenuBar ? .secondary : Color.clear)
-                                        }
-                                        .onTapGesture {
+                                        DockSelectionRow(
+                                            title: "Hide both",
+                                            isSelected: manager.appHidesDock && manager.appHidesMenuBar
+                                        ) {
                                             manager.appHidesDock = true
                                             manager.appHidesMenuBar = true
                                         }
@@ -756,39 +709,30 @@ struct BlurSettingsMenu: View {
                             
                             // MARK: Flashlight (Taschenlampe)
                             VStack(alignment: .leading, spacing: 10) {
-                                HStack(spacing: 13) {
-                                    
-                                    Image(systemName: "flashlight.on.fill")
-                                        .imageScale(.large)
-                                        .bold()
-                                    
-                                    
-                                    
-                                    Text("Flashlight")
-                                        .font(.headline)
-                                    
-                                    Spacer()
+                                SettingsSectionHeader(icon: "flashlight.on.fill", title: "Flashlight") {
                                     Toggle("On", isOn: $manager.isFlashlightEnabled)
                                         .toggleStyle(.switch)
                                         .controlSize(.small)
                                 }
-                                .padding(.leading, 3)
                                 // Radius slider (always visible)
                                 HStack(spacing: 13) {
                                     Image(systemName: "circle.dashed")
                                         .imageScale(.large)
                                         .bold()
+                                        .frame(width: 30, height: 30)
                                     
                                     Text("Radius")
-                                        .font(.subheadline)
-                                        .bold()
-                                    
+                                        .font(.headline)
+                                        .frame(width: 90, alignment: .leading)
                                     
                                     Slider(value: Binding(
                                         get: { Double(manager.flashlightRadius) },
                                         set: { manager.flashlightRadius = CGFloat($0); manager.updateOverlays() }
                                     ), in: 60...300)
                                     .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
+                                    HoverResetValueLabel(value: "\(Int(manager.flashlightRadius)) px") {
+                                        manager.flashlightRadius = 120
+                                    }
                                 }
                                 
                                 // Info hint (English)
@@ -802,40 +746,24 @@ struct BlurSettingsMenu: View {
                             
                             // MARK: Updates Section
                             VStack(alignment: .leading, spacing: 8) {
-                                HStack(spacing: 13) {
-                                    Circle()
-                                        .fill(Color.clear)
-                                        .frame(width: 30, height: 30)
-                                        .background(
-                                            Image(systemName: "arrow.triangle.2.circlepath")
-                                                .imageScale(.large)
-                                                .bold()
-                                        )
-                                    
-                                    Text("Updates")
-                                        .font(.headline)
-                                    Spacer()
-                                    Text("Version: \(MRPKGUpdater.shared.currentVersion())")
+                                SettingsSectionHeader(icon: "arrow.triangle.2.circlepath", title: "Updates") {
+                                    Text("Version \(MRPKGUpdater.shared.currentVersion())")
                                         .font(.caption)
+                                        .foregroundStyle(.secondary)
                                 }
-                                .padding(.bottom)
-                                
-                                Divider()
-                                
-                                
-                                
+                                HStack {
+                                    Toggle("Auto-check for updates", isOn: $autoCheckUpdates)
+                                    Spacer(minLength: 0)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .foregroundStyle(.secondary)
+                                .controlSize(.small)
+                                .padding(.vertical, 6)
                                 HStack {
                                     Spacer()
                                     UpdateButton(isChecking: $isChecking)
-                                    Toggle("Auto-check for updates", isOn: $autoCheckUpdates)
-                                    Spacer()
                                 }
-                                .foregroundStyle(.secondary)
-                                .controlSize(.mini)
                                 .padding(.vertical)
-                                
-                                
-                                
                             }
                             .cardStyle(cornerRadius: 30)
                             
