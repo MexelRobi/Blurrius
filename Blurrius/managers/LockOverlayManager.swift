@@ -8,6 +8,8 @@ import SkyLightWindow
 final class LockOverlayManager {
     static let shared = LockOverlayManager()
 
+    var blurManager: BlurOverlayManager?
+    
     // Global event tap to block all input while overlay is active
     private var eventTap: CFMachPort? = nil
     private var eventTapRunLoopSource: CFRunLoopSource? = nil
@@ -344,13 +346,17 @@ final class LockOverlayManager {
         }
     }
 
-    private func makeOverlayView(remaining: Int) -> NSHostingView<LockOverlayView> {
+    private func makeOverlayView(remaining: Int) -> NSHostingView<AnyView> {
         let configuration = activeConfiguration.with(duration: remaining)
-        return NSHostingView(rootView: LockOverlayView(configuration: configuration) { [weak self] in
+        let view = LockOverlayView(configuration: configuration) { [weak self] in
             DispatchQueue.main.async {
                 self?.applyFinishedStateToOverlayWindows()
             }
-        })
+        }
+        .environmentObject(blurManager ?? BlurOverlayManager())
+
+        return NSHostingView(rootView: AnyView(view))
     }
+
 }
 

@@ -9,6 +9,7 @@ import SwiftUI
 import SkyLightWindow
 
 struct LockOverlayView: View {
+    @EnvironmentObject var manager: BlurOverlayManager
     // Countdown
     @State private var remainingSeconds: Int
     // Controls whether overlay content is shown; view itself always exists
@@ -95,7 +96,9 @@ struct LockOverlayView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.ultraThickMaterial)
+        .background {
+            SettingsBackdropView(blurRadius: manager.blurStrength, saturation: manager.backdropSaturation, grainIntensity: manager.grainIntensity)
+        }
         .moveToSky()
     }
 

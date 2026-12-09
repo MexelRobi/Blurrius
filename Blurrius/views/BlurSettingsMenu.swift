@@ -211,6 +211,69 @@ private struct AppGroupsCard: View {
     }
 }
 
+struct SettingsBackdropView: NSViewRepresentable {
+    let blurRadius: CGFloat
+    let saturation: CGFloat
+    let grainIntensity: CGFloat
+
+    private let tintLayerName = "settingsBackdropTint"
+    private let grainLayerName = "settingsBackdropGrain"
+
+    func makeNSView(context: Context) -> CustomBackdropView {
+        let view = CustomBackdropView(frame: .zero)
+        view.blurStrength = blurRadius
+        view.saturationAmount = saturation
+        syncLayers(on: view)
+        return view
+    }
+
+    func updateNSView(_ view: CustomBackdropView, context: Context) {
+        view.blurStrength = blurRadius
+        view.saturationAmount = saturation
+        syncLayers(on: view)
+    }
+
+    private func syncLayers(on view: CustomBackdropView) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+
+        // 1. Tint Layer
+        let tintLayer = view.layer?.sublayers?.first(where: { $0.name == tintLayerName }) ?? {
+            let l = CALayer()
+            l.name = tintLayerName
+            l.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+            view.layer?.addSublayer(l)
+            return l
+        }()
+        tintLayer.frame = view.bounds
+        // tintLayer.backgroundColor = NSColor.black.withAlphaComponent(0.62).cgColor
+
+        // 2. Grain Layer
+        if grainIntensity > 0 {
+            let grainLayer = view.layer?.sublayers?.first(where: { $0.name == grainLayerName }) ?? {
+                guard let img = NSImage(named: "grain"),
+                      let cgImage = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+                    return nil
+                }
+                let l = GrainPatternLayer(grainImage: cgImage, seed: 42)
+                l.name = grainLayerName
+                l.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
+                l.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+                view.layer?.addSublayer(l)
+                return l
+            }()
+            grainLayer?.frame = view.bounds
+            grainLayer?.opacity = Float(grainIntensity)
+        } else {
+            view.layer?.sublayers?.first(where: { $0.name == grainLayerName })?.removeFromSuperlayer()
+        }
+
+        CATransaction.commit()
+    }
+}
+
+
+
 // MARK: MARK: - BlurSettingsMenu
 struct BlurSettingsMenu: View {
     // MARK: MARK: Properties
@@ -228,8 +291,7 @@ struct BlurSettingsMenu: View {
         .systemYellow,
         .systemGreen,
         .systemGray,
-        .black,
-        .white
+        .black
     ]
     
     @State private var isAXTrusted: Bool = false
@@ -818,71 +880,24 @@ struct BlurSettingsMenu: View {
             
         }
         .background {
-            if #available(macOS 26.0, *) {
-                GeometryReader { proxy in
-                    // MARK: Individuelle Insets
-                    let insetTop: CGFloat = 0
-                    let insetBottom: CGFloat = 0
-                    let insetLeft: CGFloat = 50
-                    let insetRight: CGFloat = 20
-                    let corner: CGFloat = 0 // MARK: Ecken, 0 = scharf
-                    
-                    let rect = CGRect(
-                        x: insetLeft,
-                        y: insetTop,
-                        width: max(0, proxy.size.width - insetLeft - insetRight),
-                        height: max(0, proxy.size.height - insetTop - insetBottom)
-                    )
-                    
-                    ZStack {
-                        
-                        Rectangle()
-                            .fill(.clear)
-                            .glassEffect(.clear, in: Rectangle())
-                            .blur(radius: 3)
-                        Rectangle()
-                            .fill(.black.opacity(0.5))
-                            .blur(radius: 30)
-                    }
+            GeometryReader { proxy in
+                let insetLeft: CGFloat = 36
+                let insetRight: CGFloat = 12
+                let corner: CGFloat = 24
+                let rect = CGRect(
+                    x: insetLeft,
+                    y: 0,
+                    width: max(0, proxy.size.width - insetLeft - insetRight),
+                    height: proxy.size.height
+                )
+
+                SettingsBackdropView(blurRadius: 8, saturation: 1, grainIntensity: 0.05)
                     .mask(
                         RoundedRectangle(cornerRadius: corner, style: .continuous)
                             .path(in: rect)
                             .fill(Color.white)
-                            .blur(radius: 30)
+                            .blur(radius: 16)
                     )
-                }
-            } else {
-                GeometryReader { proxy in
-                    // MARK: Individuelle Insets
-                    let insetTop: CGFloat = 0
-                    let insetBottom: CGFloat = 0
-                    let insetLeft: CGFloat = 50
-                    let insetRight: CGFloat = 20
-                    let corner: CGFloat = 0 // MARK: Ecken, 0 = scharf
-                    
-                    let rect = CGRect(
-                        x: insetLeft,
-                        y: insetTop,
-                        width: max(0, proxy.size.width - insetLeft - insetRight),
-                        height: max(0, proxy.size.height - insetTop - insetBottom)
-                    )
-                    
-                    ZStack {
-                        
-                        Rectangle()
-                            .fill(.ultraThinMaterial)
-                            .blur(radius: 3)
-                        Rectangle()
-                            .fill(.black.opacity(0.5))
-                            .blur(radius: 30)
-                    }
-                    .mask(
-                        RoundedRectangle(cornerRadius: corner, style: .continuous)
-                            .path(in: rect)
-                            .fill(Color.white)
-                            .blur(radius: 30)
-                    )
-                }
             }
         }
     }

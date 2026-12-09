@@ -121,6 +121,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         
+        LockoverlayManager.blurManager = overlayManager
         globalOverlayManager = overlayManager
         atexit(BlurriusRestoreSystemUI)
     }

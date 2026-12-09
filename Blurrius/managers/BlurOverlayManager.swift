@@ -3,7 +3,7 @@ import AppKit
 import Combine
 import Foundation
 
-private final class GrainPatternLayer: CALayer {
+final class GrainPatternLayer: CALayer {
     private let grainImage: CGImage
     private let seed: UInt64
 
@@ -122,7 +122,7 @@ private final class GrainPatternLayer: CALayer {
     }
 }
 
-private final class CustomBackdropView: NSView {
+final class CustomBackdropView: NSView {
     private var backdropLayer: CALayer?
     private var gaussianBlurFilter: NSObject?
     private var colorSaturateFilter: NSObject?
