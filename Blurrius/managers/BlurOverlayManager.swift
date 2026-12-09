@@ -377,6 +377,11 @@ private enum SystemUIBackupKeys {
     static let hasBackup = "systemUI.original.exists"
 }
 
+struct AppGroup: Codable, Identifiable, Equatable {
+    var id: UUID
+    var name: String
+    var bundleIDs: [String]
+}
 
 // MARK: MARK: - BlurOverlayManager
 
@@ -398,6 +403,15 @@ final class BlurOverlayManager: ObservableObject {
             // MARK: Änderungen sofort speichern
             UserDefaults.standard.set(ignoredApps, forKey: "ignoredApps")
             // MARK: Overlay ggf. sofort anpassen
+            updateFrontmostWindow()
+        }
+    }
+
+    @Published var appGroups: [AppGroup] = [] {
+        didSet {
+            if let data = try? JSONEncoder().encode(appGroups) {
+                UserDefaults.standard.set(data, forKey: "appGroups")
+            }
             updateFrontmostWindow()
         }
     }
@@ -551,7 +565,6 @@ final class BlurOverlayManager: ObservableObject {
                 self.overlayWindows.values.forEach { window in
                     window.animations = [:]
                     window.alphaValue = 0
-                    window.orderFrontRegardless()
                 }
                 self.updateFrontmostWindow()
                 self.isTransitioning = false
@@ -621,10 +634,40 @@ final class BlurOverlayManager: ObservableObject {
             ignoredApps = savedIgnored
         }
 
+        if let data = d.data(forKey: "appGroups"),
+           let savedGroups = try? JSONDecoder().decode([AppGroup].self, from: data) {
+            appGroups = savedGroups
+        }
+
         isFlashlightEnabled = d.bool(forKey: "isFlashlightEnabled")
         let fr = d.double(forKey: "flashlightRadius")
         if fr > 0 { flashlightRadius = CGFloat(fr) }
         
+    }
+
+    func createAppGroup(name: String) {
+        appGroups.append(AppGroup(id: UUID(), name: name, bundleIDs: []))
+    }
+
+    func deleteAppGroup(id: UUID) {
+        appGroups.removeAll { $0.id == id }
+    }
+
+    func addApp(bundleID: String, to groupID: UUID) {
+        guard let index = appGroups.firstIndex(where: { $0.id == groupID }),
+              !appGroups[index].bundleIDs.contains(bundleID) else { return }
+        appGroups[index].bundleIDs.append(bundleID)
+    }
+
+    func removeApp(bundleID: String, from groupID: UUID) {
+        guard let index = appGroups.firstIndex(where: { $0.id == groupID }) else { return }
+        appGroups[index].bundleIDs.removeAll { $0 == bundleID }
+    }
+
+    func groupBundleIDs(for activeBundleID: String) -> Set<String> {
+        let matchingGroups = appGroups.filter { $0.bundleIDs.contains(activeBundleID) }
+        guard !matchingGroups.isEmpty else { return [activeBundleID] }
+        return Set(matchingGroups.flatMap(\.bundleIDs))
     }
     
     private func backupSystemUIStateIfNeeded() {
@@ -1043,7 +1086,6 @@ final class BlurOverlayManager: ObservableObject {
             }
 
             window.alphaValue = 0
-            window.orderFrontRegardless()
 
             effectViews[id] = effect
             colorLayers[id] = color
@@ -1102,41 +1144,88 @@ final class BlurOverlayManager: ObservableObject {
 
     private var lastFrontmostWindowNumber: Int?
     private var lastOverlayVisibility: Bool?
+    private var pendingEmptyBundleID: String?
+    private var emptyBundleCheckID: UUID?
 
-    private func updateFrontmostWindow() {
+    private func updateFrontmostWindow(forceEmptyBundleID: String? = nil) {
         guard isEnabled, let frontApp = NSWorkspace.shared.frontmostApplication else { return }
         let bundleID = frontApp.bundleIdentifier ?? ""
-        let isIgnored = bundleID == "com.apple.finder" || ignoredApps.contains(bundleID)
+        let isIgnored = bundleID == "com.apple.finder"
+            || bundleID == "com.mexelrobi.Blurrius"
+            || ignoredApps.contains(bundleID)
         var shouldShowOverlay = false
         var relativeWindowNumber: Int?
 
         if !isIgnored {
             if bundleID == "com.mexelrobi.Blurrius" {
                 shouldShowOverlay = true
+                overlayWindows.values.forEach { $0.orderFrontRegardless() }
+                pendingEmptyBundleID = nil
+                emptyBundleCheckID = nil
             } else {
+                let visibleBundleIDs = groupBundleIDs(for: bundleID)
+                let visibleProcessIDs = Set(NSWorkspace.shared.runningApplications.compactMap { app -> pid_t? in
+                    guard let runningBundleID = app.bundleIdentifier,
+                          visibleBundleIDs.contains(runningBundleID) else { return nil }
+                    return app.processIdentifier
+                })
                 let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-                if let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] {
-                    let frontWindows = windows.filter {
-                        guard
-                            let pid = $0[kCGWindowOwnerPID as String] as? pid_t,
-                            pid == frontApp.processIdentifier,
-                            (($0[kCGWindowAlpha as String] as? Double) ?? 0) > 0,
-                            (($0[kCGWindowLayer as String] as? Int) ?? 0) == 0
-                        else { return false }
-                        return true
+                let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+                let matchingWindows = windows.filter {
+                    guard let pid = $0[kCGWindowOwnerPID as String] as? pid_t,
+                          visibleProcessIDs.contains(pid),
+                          (($0[kCGWindowAlpha as String] as? Double) ?? 0) > 0,
+                          (($0[kCGWindowLayer as String] as? Int) ?? 0) == 0 else { return false }
+                    return true
+                }
+
+                shouldShowOverlay = !matchingWindows.isEmpty
+                relativeWindowNumber = matchingWindows.last?[kCGWindowNumber as String] as? Int
+
+                if matchingWindows.isEmpty, lastOverlayVisibility == true, forceEmptyBundleID != bundleID {
+                    shouldShowOverlay = true
+                    if pendingEmptyBundleID != bundleID {
+                        let checkID = UUID()
+                        pendingEmptyBundleID = bundleID
+                        emptyBundleCheckID = checkID
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                            guard let self, self.emptyBundleCheckID == checkID else { return }
+                            self.pendingEmptyBundleID = nil
+                            self.emptyBundleCheckID = nil
+                            self.updateFrontmostWindow(forceEmptyBundleID: bundleID)
+                        }
                     }
-                    shouldShowOverlay = !frontWindows.isEmpty
-                    relativeWindowNumber = frontWindows.first?[kCGWindowNumber as String] as? Int
+                } else {
+                    pendingEmptyBundleID = nil
+                    emptyBundleCheckID = nil
                 }
             }
+        } else {
+            pendingEmptyBundleID = nil
+            emptyBundleCheckID = nil
         }
 
         if let number = relativeWindowNumber {
             if number != lastFrontmostWindowNumber {
                 overlayWindows.values.forEach { $0.order(.below, relativeTo: number) }
+                if lastFrontmostWindowNumber != nil, lastOverlayVisibility == true {
+                    let windowsToAnimate = Array(overlayWindows.values)
+                    NSAnimationContext.runAnimationGroup({ context in
+                        context.duration = 0.09
+                        context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                        windowsToAnimate.forEach { $0.animator().alphaValue = 0.92 }
+                    }, completionHandler: {
+                        guard self.lastOverlayVisibility == true else { return }
+                        NSAnimationContext.runAnimationGroup { context in
+                            context.duration = 0.09
+                            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                            windowsToAnimate.forEach { $0.animator().alphaValue = 1 }
+                        }
+                    })
+                }
                 lastFrontmostWindowNumber = number
             }
-        } else {
+        } else if pendingEmptyBundleID == nil {
             lastFrontmostWindowNumber = nil
         }
 
@@ -1148,35 +1237,30 @@ final class BlurOverlayManager: ObservableObject {
         }
     }
 
-
     // MARK: MARK: Rebuild Overlays
     @objc private func rebuildOverlays() {
-        // MARK: Rebuild overlays in place without toggling isEnabled to avoid flicker when screens change
-        guard isEnabled else { return }
-        guard !isTransitioning else { return }
+        guard isEnabled, !isTransitioning else { return }
         isTransitioning = true
-        // MARK: Fade out existing windows quickly (no state change)
         let windows = Array(overlayWindows.values)
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.15
             windows.forEach { $0.animator().alphaValue = 0 }
         }, completionHandler: { [weak self] in
-            guard let self = self else { return }
-            // MARK: Tear down existing overlays without changing `isEnabled`
+            guard let self else { return }
             self.overlayWindows.values.forEach { $0.orderOut(nil) }
             self.overlayWindows.removeAll()
             self.effectViews.removeAll()
             self.colorLayers.removeAll()
             self.grainLayers.removeAll()
-            // MARK: Create fresh overlays for current screens
+            self.flashlightMasks.removeAll()
+            self.flashlightPositions.removeAll()
+            self.flashlightCurrentPositions.removeAll()
+            self.flashlightTargetPositions.removeAll()
             self.createOrUpdateOverlays()
             self.updateOverlays()
             self.lastFrontmostWindowNumber = nil
-            self.lastOverlayVisibility = false
-            self.overlayWindows.values.forEach { window in
-                window.alphaValue = 0
-                window.orderFrontRegardless()
-            }
+            self.lastOverlayVisibility = nil
+            self.overlayWindows.values.forEach { $0.alphaValue = 0 }
             self.updateFrontmostWindow()
             self.updateFlashlightMonitoring()
             self.updateFlashlightVisibility()

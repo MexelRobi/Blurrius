@@ -36,6 +36,108 @@ private struct HoverResetValueLabel: View {
     }
 }
 
+private struct AppGroupsCard: View {
+    @ObservedObject var manager: BlurOverlayManager
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Circle()
+                    .fill(Color.clear)
+                    .frame(width: 30, height: 30)
+                    .background(
+                        Image(systemName: "person.3.fill")
+                            .imageScale(.large)
+                            .bold()
+                    )
+                Text("App Groups")
+                    .font(.headline)
+                Spacer()
+                Button {
+                    manager.createAppGroup(name: "New Group")
+                } label: {
+                    Image(systemName: "plus")
+                        .foregroundStyle(.secondary)
+                        .font(.system(size: 24))
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(Color.gray.opacity(0.2)))
+                }
+                .buttonStyle(.plain)
+            }
+
+            ForEach($manager.appGroups) { $group in
+                Divider()
+                HStack {
+                    TextField("Group name", text: $group.name)
+                        .textFieldStyle(.plain)
+                    Spacer()
+                    Button {
+                        manager.deleteAppGroup(id: group.id)
+                    } label: {
+                        Image(systemName: "trash")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Delete group")
+                }
+                .padding(.vertical, 6)
+
+                ForEach(group.bundleIDs, id: \.self) { bundleID in
+                    HStack {
+                        if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path))
+                                .resizable()
+                                .frame(width: 24, height: 24)
+                                .cornerRadius(4)
+                            Text(Bundle(url: appURL)?.object(forInfoDictionaryKey: "CFBundleName") as? String ?? bundleID)
+                                .lineLimit(1)
+                        } else {
+                            Text(bundleID)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Button {
+                            manager.removeApp(bundleID: bundleID, from: group.id)
+                        } label: {
+                            Image(systemName: "minus")
+                                .foregroundStyle(.secondary)
+                                .font(.system(size: 20))
+                                .frame(width: 40, height: 40)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                Button {
+                    let groupID = group.id
+                    let panel = NSOpenPanel()
+                    panel.allowedContentTypes = [.applicationBundle]
+                    panel.allowsMultipleSelection = true
+                    panel.canChooseDirectories = false
+                    panel.canChooseFiles = true
+                    panel.begin { response in
+                        guard response == .OK else { return }
+                        for url in panel.urls {
+                            if let bundleID = Bundle(url: url)?.bundleIdentifier {
+                                manager.addApp(bundleID: bundleID, to: groupID)
+                            }
+                        }
+                    }
+                } label: {
+                    Label("Add App", systemImage: "plus")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, 4)
+            }
+        }
+        .cardStyle(cornerRadius: 30)
+    }
+}
+
 // MARK: MARK: - BlurSettingsMenu
 struct BlurSettingsMenu: View {
     // MARK: MARK: Properties
@@ -507,6 +609,8 @@ struct BlurSettingsMenu: View {
                                 }
                             }
                             .cardStyle(cornerRadius: 30)
+
+                            AppGroupsCard(manager: manager)
                             
                             if !isDockSettingsExpanded {
                                 VStack(alignment: .leading) {
