@@ -541,11 +541,11 @@ struct BlurSettingsMenu: View {
                                                 .bold()
                                                 .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
                                         )
-                                    
+
                                     Text("Grain")
                                         .font(.headline)
                                         .frame(width: 90, alignment: .leading)
-                                    
+
                                     Slider(value: Binding(
                                         get: { manager.grainIntensity },
                                         set: { newValue in
@@ -559,6 +559,51 @@ struct BlurSettingsMenu: View {
                                         manager.grainIntensity = 0.0
                                     }
                                 }
+                            }
+
+                            Toggle(isOn: $manager.isAmbientModeEnabled) {
+                                HStack(spacing: 13) {
+                                    Circle()
+                                        .fill(Color.clear)
+                                        .frame(width: 30, height: 30)
+                                        .background(
+                                            Image(systemName: "sparkles")
+                                                .imageScale(.large)
+                                                .bold()
+                                                .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
+                                        )
+                                    Text("Ambient Mode")
+                                        .font(.headline)
+                                        .frame(width: 90, alignment: .leading)
+                                    Spacer(minLength: 0)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+
+                            if manager.isAmbientModeEnabled {
+                                HStack(spacing: 13) {
+                                    Circle()
+                                        .fill(Color.clear)
+                                        .frame(width: 30, height: 30)
+                                        .background(
+                                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                                .imageScale(.large)
+                                                .bold()
+                                                .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
+                                        )
+                                    Text("Spread")
+                                        .font(.headline)
+                                        .frame(width: 90, alignment: .leading)
+                                    Slider(value: $manager.ambientSpread, in: 120...700)
+                                        .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
+                                        .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
+                                    HoverResetValueLabel(value: "\(Int(manager.ambientSpread)) px") {
+                                        manager.ambientSpread = 320
+                                    }
+                                }
+                                .transition(.opacity.combined(with: .move(edge: .top)))
                             }
                         }
                         .cardStyle(cornerRadius: 30)
@@ -821,11 +866,11 @@ struct BlurSettingsMenu: View {
                                 .foregroundStyle(.secondary)
                                 .controlSize(.small)
                                 .padding(.vertical, 6)
-                                HStack {
-                                    Spacer()
+                                
+                                    
                                     UpdateButton(isChecking: $isChecking)
-                                }
-                                .padding(.vertical)
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                                    .padding(.vertical)
                             }
                             .cardStyle(cornerRadius: 30)
                             

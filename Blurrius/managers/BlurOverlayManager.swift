@@ -1,6 +1,8 @@
 #if os(macOS)
 import AppKit
+import ApplicationServices
 import Combine
+import CoreImage
 import Foundation
 
 final class GrainPatternLayer: CALayer {
@@ -131,8 +133,24 @@ final class CustomBackdropView: NSView {
         didSet { updateBackdropFilters() }
     }
 
+    var ambientBlurEnabled: Bool = false {
+        didSet { updateBackdropFilters() }
+    }
+
     var saturationAmount: CGFloat = 1 {
         didSet { updateBackdropFilters() }
+    }
+
+    func animateBlurStrength(to value: CGFloat, duration: TimeInterval) {
+        let start = blurStrength
+        let target = min(max(value, 2), 80)
+        blurStrength = target
+        let animation = CABasicAnimation(keyPath: "filters.gaussianBlur.inputRadius")
+        animation.fromValue = start
+        animation.toValue = target
+        animation.duration = duration
+        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        backdropLayer?.add(animation, forKey: "windowSwitchBlur")
     }
 
     override var isOpaque: Bool { false }
@@ -202,9 +220,117 @@ final class CustomBackdropView: NSView {
     private func updateBackdropFilters() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        backdropLayer?.setValue(min(max(blurStrength, 2), 80), forKeyPath: "filters.gaussianBlur.inputRadius")
+        let ambientBoost: CGFloat = ambientBlurEnabled ? 1.25 : 1
+        backdropLayer?.setValue(min(max(blurStrength * ambientBoost, 2), 80), forKeyPath: "filters.gaussianBlur.inputRadius")
         backdropLayer?.setValue(max(saturationAmount, 0), forKeyPath: "filters.colorSaturate.inputAmount")
         CATransaction.commit()
+    }
+}
+
+private final class WindowSwitchCrossfadeMaskLayer: CALayer {
+    private let backgroundAndOldLayer = CAShapeLayer()
+    private let oldFadeMask = CALayer()
+    private let oldFadeBackgroundLayer = CAShapeLayer()
+    private let oldFadeWindowLayer = CAShapeLayer()
+    private let newWindowLayer = CAShapeLayer()
+
+    init(frame: CGRect, screenFrame: CGRect, scale: CGFloat, previousWindowRects: [CGRect], currentWindowRects: [CGRect]) {
+        super.init()
+        self.frame = frame
+        backgroundColor = nil
+        contentsScale = scale
+        isOpaque = false
+
+        backgroundAndOldLayer.frame = bounds
+        backgroundAndOldLayer.path = makeEvenOddPath(
+            bounds: bounds,
+            screenFrame: screenFrame,
+            excludedRects: currentWindowRects
+        )
+        backgroundAndOldLayer.fillColor = NSColor.white.cgColor
+        backgroundAndOldLayer.fillRule = .evenOdd
+        backgroundAndOldLayer.opacity = 1
+
+        oldFadeMask.frame = bounds
+        oldFadeMask.backgroundColor = nil
+        oldFadeMask.isOpaque = false
+        oldFadeBackgroundLayer.frame = bounds
+        oldFadeBackgroundLayer.path = makeEvenOddPath(
+            bounds: bounds,
+            screenFrame: screenFrame,
+            excludedRects: previousWindowRects
+        )
+        oldFadeBackgroundLayer.fillColor = NSColor.white.cgColor
+        oldFadeBackgroundLayer.fillRule = .evenOdd
+        oldFadeBackgroundLayer.opacity = 1
+        configureWindowLayer(oldFadeWindowLayer, rects: previousWindowRects, screenFrame: screenFrame, opacity: 0)
+        oldFadeMask.addSublayer(oldFadeBackgroundLayer)
+        oldFadeMask.addSublayer(oldFadeWindowLayer)
+        backgroundAndOldLayer.mask = oldFadeMask
+
+        configureWindowLayer(newWindowLayer, rects: currentWindowRects, screenFrame: screenFrame, opacity: 1)
+        addSublayer(backgroundAndOldLayer)
+        addSublayer(newWindowLayer)
+    }
+
+    override init(layer: Any) {
+        super.init(layer: layer)
+    }
+
+    required init?(coder: NSCoder) {
+        return nil
+    }
+
+    func animateWindowCrossfade(duration: CFTimeInterval) {
+        animateOpacity(oldFadeWindowLayer, from: 0, to: 1, duration: duration, key: "oldWindowBlurIn")
+        animateOpacity(newWindowLayer, from: 1, to: 0, duration: duration, key: "newWindowBlurOut")
+    }
+
+    private func makeEvenOddPath(bounds: CGRect, screenFrame: CGRect, excludedRects: [CGRect]) -> CGPath {
+        let path = CGMutablePath()
+        path.addRect(bounds)
+        for rect in excludedRects {
+            let visibleRect = rect.intersection(screenFrame)
+            guard !visibleRect.isNull, !visibleRect.isEmpty else { continue }
+            let localRect = visibleRect.offsetBy(dx: -screenFrame.minX, dy: -screenFrame.minY)
+            path.addRoundedRect(in: localRect, cornerWidth: 10, cornerHeight: 10)
+        }
+        return path
+    }
+
+    private func configureWindowLayer(_ layer: CAShapeLayer, rects: [CGRect], screenFrame: CGRect, opacity: Float) {
+        let path = CGMutablePath()
+        for rect in rects {
+            let visibleRect = rect.intersection(screenFrame)
+            guard !visibleRect.isNull, !visibleRect.isEmpty else { continue }
+            let localRect = visibleRect.offsetBy(dx: -screenFrame.minX, dy: -screenFrame.minY)
+            path.addRoundedRect(in: localRect, cornerWidth: 10, cornerHeight: 10)
+        }
+        layer.frame = bounds
+        layer.path = path
+        layer.fillColor = NSColor.white.cgColor
+        layer.opacity = opacity
+    }
+
+    private func animateOpacity(
+        _ layer: CAShapeLayer,
+        from startOpacity: Float,
+        to endOpacity: Float,
+        duration: CFTimeInterval,
+        key: String
+    ) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.opacity = endOpacity
+        CATransaction.commit()
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = startOpacity
+        animation.toValue = endOpacity
+        animation.duration = duration
+        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        animation.fillMode = .forwards
+        animation.isRemovedOnCompletion = false
+        layer.add(animation, forKey: key)
     }
 }
 
@@ -423,6 +549,23 @@ final class BlurOverlayManager: ObservableObject {
             updateFlashlightMonitoring()
             updateFlashlightVisibility()
             if !isFlashlightEnabled { teardownFlashlight() }
+            updateAmbientMasks(for: currentFrontmostWindowBounds)
+        }
+    }
+
+    @Published var isAmbientModeEnabled: Bool = false {
+        didSet {
+            UserDefaults.standard.set(isAmbientModeEnabled, forKey: "isAmbientModeEnabled")
+            effectViews.values.forEach { $0.ambientBlurEnabled = isAmbientModeEnabled }
+            if isAmbientModeEnabled { clearActiveWindowSwitchTransition() }
+            updateAmbientMasks(for: currentFrontmostWindowBounds)
+        }
+    }
+
+    @Published var ambientSpread: CGFloat = 320 {
+        didSet {
+            UserDefaults.standard.set(Double(ambientSpread), forKey: "ambientSpread")
+            updateAmbientMasks(for: currentFrontmostWindowBounds)
         }
     }
 
@@ -435,6 +578,9 @@ final class BlurOverlayManager: ObservableObject {
     }
 
     private var mouseMoveMonitor: Any?
+    private var mouseDownMonitor: Any?
+    private var localMouseDownMonitor: Any?
+    private var lastMouseClickTime: CFTimeInterval = 0
     private var modifierFlagsMonitor: Any?
     private var localModifierFlagsMonitor: Any?
     private var flashlightMasks: [CGDirectDisplayID: SoftFlashlightMaskLayer] = [:]
@@ -510,8 +656,17 @@ final class BlurOverlayManager: ObservableObject {
     // MARK: MARK: - Internal
     private var overlayWindows: [CGDirectDisplayID: NSWindow] = [:]
     private var effectViews: [CGDirectDisplayID: CustomBackdropView] = [:]
+    private var windowSwitchCrossfadeMasks: [CGDirectDisplayID: CALayer] = [:]
+    private var lastActiveWindowRects: [CGRect] = []
+    private var transitionToken = UUID()
+    private var transitionTriggerPID: pid_t?
+    private var transitionTriggerTime: CFTimeInterval = 0
     private var colorLayers: [CGDirectDisplayID: CALayer] = [:]
     private var grainLayers: [CGDirectDisplayID: CALayer] = [:]
+    private var ambientMaskLayers: [CGDirectDisplayID: CALayer] = [:]
+    private var ambientMaskRects: [CGDirectDisplayID: CGRect] = [:]
+    private let ambientMaskCIContext = CIContext(options: [.cacheIntermediates: false])
+    private var currentFrontmostWindowBounds: CGRect?
 
     private var keyWindowTimer: Timer?
 
@@ -527,9 +682,43 @@ final class BlurOverlayManager: ObservableObject {
         loadDefaults()
     }
 
+    private func handleMouseDownEvent() {
+        lastMouseClickTime = CACurrentMediaTime()
+        updateFrontmostWindow()
+        DispatchQueue.main.async { [weak self] in
+            self?.updateFrontmostWindow()
+        }
+    }
+
+    private func startMouseDownMonitoring() {
+        stopMouseDownMonitoring()
+        let mouseDownEvents: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
+        mouseDownMonitor = NSEvent.addGlobalMonitorForEvents(matching: mouseDownEvents) { [weak self] _ in
+            self?.handleMouseDownEvent()
+        }
+        localMouseDownMonitor = NSEvent.addLocalMonitorForEvents(matching: mouseDownEvents) { [weak self] event in
+            self?.handleMouseDownEvent()
+            return event
+        }
+    }
+
+    private func stopMouseDownMonitoring() {
+        if let monitor = mouseDownMonitor {
+            NSEvent.removeMonitor(monitor)
+            mouseDownMonitor = nil
+        }
+        if let monitor = localMouseDownMonitor {
+            NSEvent.removeMonitor(monitor)
+            localMouseDownMonitor = nil
+        }
+        lastMouseClickTime = 0
+    }
+
     deinit {
         NotificationCenter.default.removeObserver(self)
         if let monitor = mouseMoveMonitor { NSEvent.removeMonitor(monitor) }
+        if let monitor = mouseDownMonitor { NSEvent.removeMonitor(monitor) }
+        if let monitor = localMouseDownMonitor { NSEvent.removeMonitor(monitor) }
         if let monitor = modifierFlagsMonitor { NSEvent.removeMonitor(monitor) }
         if let monitor = localModifierFlagsMonitor { NSEvent.removeMonitor(monitor) }
         stopFlashlightTimer()
@@ -551,6 +740,7 @@ final class BlurOverlayManager: ObservableObject {
                 self.applySystemUIState()
                 self.overlayWindows.values.forEach { $0.animations = [:] }
                 self.isEnabled = true
+                self.startMouseDownMonitoring()
                 self.createOrUpdateOverlays()
                 self.updateOverlays()
                 self.updateFlashlightMonitoring()
@@ -560,6 +750,11 @@ final class BlurOverlayManager: ObservableObject {
                     self.parkFlashlightOffscreen(for: id, effect: effect)
                 }
                 self.lastFrontmostWindowNumber = nil
+                self.lastFocusedPID = nil
+                self.lastHighestWindowNumber = nil
+                self.lastVisibleBundleIDs = []
+                self.lastBroughtGroupToFrontForIDs = []
+                self.lastActiveWindowRects = []
                 self.lastOverlayVisibility = false
                 self.startKeyWindowPolling()
                 self.overlayWindows.values.forEach { window in
@@ -573,8 +768,12 @@ final class BlurOverlayManager: ObservableObject {
     }
 
     func disable() {
+        stopMouseDownMonitoring()
+        lastVisibleBundleIDs = []
+        lastBroughtGroupToFrontForIDs = []
         guard isEnabled else { return }
         isTransitioning = true
+        teardownTransitionOverlays()
         keyWindowTimer?.invalidate()
         keyWindowTimer = nil
         let windows = Array(overlayWindows.values)
@@ -596,7 +795,14 @@ final class BlurOverlayManager: ObservableObject {
                 self.grainLayers.removeAll()
                 self.teardownFlashlight()
                 self.lastFrontmostWindowNumber = nil
+                self.lastFocusedPID = nil
+                self.lastHighestWindowNumber = nil
+                self.lastVisibleBundleIDs = []
+                self.lastBroughtGroupToFrontForIDs = []
+                self.lastActiveWindowRects = []
                 self.lastOverlayVisibility = nil
+                self.transitionTriggerPID = nil
+                self.transitionTriggerTime = 0
                 self.isEnabled = false
                 self.isTransitioning = false
             }
@@ -624,6 +830,9 @@ final class BlurOverlayManager: ObservableObject {
 
         appHidesDock = d.bool(forKey: "appHidesDock")
         appHidesMenuBar = d.bool(forKey: "appHidesMenuBar")
+        isAmbientModeEnabled = d.bool(forKey: "isAmbientModeEnabled")
+        let savedAmbientSpread = d.double(forKey: "ambientSpread")
+        ambientSpread = savedAmbientSpread > 0 ? CGFloat(min(max(savedAmbientSpread, 120), 700)) : 320
 
         if let data = d.data(forKey: "overlayColor"),
            let c = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NSColor.self, from: data) {
@@ -746,12 +955,16 @@ final class BlurOverlayManager: ObservableObject {
         updateBlurStrength()
         updateColorLayers()
         updateGrainLayers()
+        updateAmbientMasks(for: currentFrontmostWindowBounds)
         updateFlashlightVisibility()
         updateFlashlightPath()
     }
 
     private func updateBlurStrength() {
-        effectViews.values.forEach { $0.blurStrength = blurStrength }
+        effectViews.values.forEach {
+            $0.ambientBlurEnabled = isAmbientModeEnabled
+            $0.blurStrength = blurStrength
+        }
     }
 
     private func updateColorLayers() {
@@ -787,6 +1000,131 @@ final class BlurOverlayManager: ObservableObject {
             }
         }
         CATransaction.commit()
+    }
+
+    private var isFlashlightCurrentlyHeld: Bool {
+        isFlashlightEnabled && NSEvent.modifierFlags.contains(.control)
+    }
+
+    private func applyMaskComposition(for id: CGDirectDisplayID, effect: CustomBackdropView) {
+        if let crossfadeMask = windowSwitchCrossfadeMasks[id] {
+            effect.layer?.mask = crossfadeMask
+            return
+        }
+        let controlHeld = isFlashlightCurrentlyHeld
+        let flashlightLayer = flashlightMasks[id]
+
+        if isAmbientModeEnabled {
+            guard let ambientLayer = ambientMaskLayers[id] else {
+                effect.layer?.mask = nil
+                return
+            }
+            ambientLayer.mask = controlHeld && activeFlashlightScreenID == id ? flashlightLayer : nil
+            effect.layer?.mask = ambientLayer
+        } else {
+            ambientMaskLayers[id]?.mask = nil
+            effect.layer?.mask = controlHeld ? flashlightLayer : nil
+        }
+    }
+
+    private func restoreAmbientMask(for id: CGDirectDisplayID, effect: CustomBackdropView) {
+        applyMaskComposition(for: id, effect: effect)
+    }
+
+    private func makeAmbientMaskImage(
+        size: CGSize,
+        activeWindowRect: CGRect,
+        spread: CGFloat,
+        scale: CGFloat
+    ) -> CGImage? {
+        let pixelWidth = max(Int((size.width * scale).rounded(.up)), 1)
+        let pixelHeight = max(Int((size.height * scale).rounded(.up)), 1)
+        guard let context = CGContext(
+            data: nil,
+            width: pixelWidth,
+            height: pixelHeight,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+
+        context.scaleBy(x: scale, y: scale)
+        context.clear(CGRect(origin: .zero, size: size))
+        let expandedRect = activeWindowRect.insetBy(dx: -spread * 0.35, dy: -spread * 0.35)
+        let roundedRect = CGPath(roundedRect: expandedRect, cornerWidth: 24, cornerHeight: 24, transform: nil)
+        context.addPath(roundedRect)
+        context.setFillColor(NSColor.white.cgColor)
+        context.fillPath()
+        guard let baseImage = context.makeImage() else { return nil }
+
+        let inputImage = CIImage(cgImage: baseImage)
+        let blurRadius = spread * 0.45
+        guard let filter = CIFilter(name: "CIGaussianBlur") else { return baseImage }
+        filter.setValue(inputImage.clampedToExtent(), forKey: kCIInputImageKey)
+        filter.setValue(blurRadius * scale, forKey: kCIInputRadiusKey)
+        guard let outputImage = filter.outputImage?.cropped(to: inputImage.extent) else { return baseImage }
+        return ambientMaskCIContext.createCGImage(outputImage, from: inputImage.extent) ?? baseImage
+    }
+
+    private func updateAmbientMasks(for windowBounds: CGRect?) {
+        guard isAmbientModeEnabled, let windowBounds else {
+            ambientMaskLayers.removeAll()
+            ambientMaskRects.removeAll()
+            for (id, effect) in effectViews {
+                restoreAmbientMask(for: id, effect: effect)
+            }
+            return
+        }
+
+        let spread = min(max(ambientSpread, 120), 700)
+        for (id, effect) in effectViews {
+            guard let screen = NSScreen.screens.first(where: {
+                ($0.deviceDescription[.init("NSScreenNumber")] as? CGDirectDisplayID) == id
+            }) else { continue }
+
+            let cgRect = windowBounds
+            let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
+            let cocoaY = primaryHeight - cgRect.maxY
+            let cocoaWindowRect = CGRect(
+                x: cgRect.minX,
+                y: cocoaY,
+                width: cgRect.width,
+                height: cgRect.height
+            )
+            // CGWindowBounds uses a top-left origin; subtract this screen's Cocoa origin for view-local coordinates.
+            let localWindowRect = cocoaWindowRect.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
+            let activeWindowRect = localWindowRect
+            let solidRect = activeWindowRect.insetBy(dx: -spread * 0.35, dy: -spread * 0.35)
+            let haloRect = activeWindowRect.insetBy(dx: -spread, dy: -spread)
+            guard haloRect.intersects(effect.bounds) else {
+                ambientMaskLayers.removeValue(forKey: id)
+                ambientMaskRects.removeValue(forKey: id)
+                restoreAmbientMask(for: id, effect: effect)
+                continue
+            }
+
+            if ambientMaskRects[id] != solidRect || ambientMaskLayers[id] == nil {
+                let scale = backingScale(for: effect)
+                let imageSize = CGSize(width: effect.bounds.width, height: effect.bounds.height)
+                guard let image = makeAmbientMaskImage(
+                    size: imageSize,
+                    activeWindowRect: activeWindowRect,
+                    spread: spread,
+                    scale: scale
+                ) else { continue }
+
+                let mask = CALayer()
+                mask.frame = effect.bounds
+                mask.contents = image
+                mask.contentsGravity = .resize
+                mask.contentsScale = scale
+                ambientMaskLayers[id] = mask
+                ambientMaskRects[id] = solidRect
+            }
+
+            applyMaskComposition(for: id, effect: effect)
+        }
     }
 
     // MARK: - Flashlight Handling
@@ -870,7 +1208,7 @@ final class BlurOverlayManager: ObservableObject {
                 stopFlashlightTimer()
                 for (id, effect) in effectViews {
                     parkFlashlightOffscreen(for: id, effect: effect)
-                    effect.layer?.mask = nil
+                    restoreAmbientMask(for: id, effect: effect)
                 }
                 flashlightPositions.removeAll()
                 flashlightCurrentPositions.removeAll()
@@ -887,6 +1225,7 @@ final class BlurOverlayManager: ObservableObject {
     }
 
     private func teardownFlashlight() {
+        ambientMaskLayers.values.forEach { $0.mask = nil }
         // Remove masks from effect views to fully release masking costs
         for (id, effect) in effectViews {
             if effect.layer?.mask === flashlightMasks[id] {
@@ -921,11 +1260,6 @@ final class BlurOverlayManager: ObservableObject {
         let previousActive = activeFlashlightScreenID
         activeFlashlightScreenID = id
 
-        // Ensure mask attached when actively tracking
-        if let mask = flashlightMasks[id], effect.layer?.mask == nil {
-            effect.layer?.mask = mask
-        }
-
         // Convert global -> window -> view
         let windowPoint = window.convertPoint(fromScreen: global)
         let targetLocal = effect.convert(windowPoint, from: nil)
@@ -945,11 +1279,12 @@ final class BlurOverlayManager: ObservableObject {
             flashlightPositions[id] = newCurrent
             updateFlashlightPath(for: id)
         }
+        applyMaskComposition(for: id, effect: effect)
 
         if previousActive != activeFlashlightScreenID {
             for (otherId, otherEffect) in effectViews where otherId != id {
                 parkFlashlightOffscreen(for: otherId, effect: otherEffect)
-                otherEffect.layer?.mask = nil
+                restoreAmbientMask(for: otherId, effect: otherEffect)
             }
         }
 
@@ -973,36 +1308,28 @@ final class BlurOverlayManager: ObservableObject {
         }
         let controlHeld = NSEvent.modifierFlags.contains(.control)
         for (id, effect) in effectViews {
-            if controlHeld {
-                if effect.layer?.mask == nil {
-                    effect.layer?.mask = flashlightMasks[id]
-                }
-            } else {
+            if !controlHeld {
                 parkFlashlightOffscreen(for: id, effect: effect)
-                effect.layer?.mask = nil
             }
+            applyMaskComposition(for: id, effect: effect)
         }
     }
 
     private func updateFlashlightPath() {
         guard isFlashlightEnabled else { return }
         let controlHeld = NSEvent.modifierFlags.contains(.control)
-        if controlHeld, let activeId = activeFlashlightScreenID, let effect = effectViews[activeId] {
-            // Ensure mask is attached for active screen
-            if let mask = flashlightMasks[activeId], effect.layer?.mask == nil {
-                effect.layer?.mask = mask
-            }
+        if controlHeld, let activeId = activeFlashlightScreenID, effectViews[activeId] != nil {
             updateFlashlightPath(for: activeId)
             // Park all other screens offscreen and detach
             for (otherId, otherEffect) in effectViews where otherId != activeId {
                 parkFlashlightOffscreen(for: otherId, effect: otherEffect)
-                otherEffect.layer?.mask = nil
+                restoreAmbientMask(for: otherId, effect: otherEffect)
             }
         } else {
             // Not actively held: park all offscreen and detach masks
             for (id, effect) in effectViews {
                 parkFlashlightOffscreen(for: id, effect: effect)
-                effect.layer?.mask = nil
+                restoreAmbientMask(for: id, effect: effect)
             }
         }
     }
@@ -1013,7 +1340,7 @@ final class BlurOverlayManager: ObservableObject {
         let controlHeld = NSEvent.modifierFlags.contains(.control)
         guard controlHeld, let maskLayer = flashlightMasks[id] else {
             parkFlashlightOffscreen(for: id, effect: effect)
-            effect.layer?.mask = nil
+            restoreAmbientMask(for: id, effect: effect)
             return
         }
         let bounds = effect.bounds
@@ -1021,6 +1348,7 @@ final class BlurOverlayManager: ObservableObject {
             ?? flashlightPositions[id]
             ?? CGPoint(x: bounds.midX, y: bounds.midY)
         maskLayer.update(center: center, radius: flashlightRadius, in: bounds)
+        applyMaskComposition(for: id, effect: effect)
     }
 
     // MARK: MARK: Overlay Creation
@@ -1060,6 +1388,7 @@ final class BlurOverlayManager: ObservableObject {
                 }
             }()
 
+            effect.ambientBlurEnabled = isAmbientModeEnabled
             effect.blurStrength = blurStrength
             effect.saturationAmount = backdropSaturation
             effect.autoresizingMask = [.width, .height]
@@ -1113,6 +1442,12 @@ final class BlurOverlayManager: ObservableObject {
         }
     }
 
+    private func teardownTransitionOverlays() {
+        transitionTriggerPID = nil
+        transitionTriggerTime = 0
+        clearActiveWindowSwitchTransition()
+    }
+
     private func makeGrainLayer(for view: CustomBackdropView) -> CALayer? {
         guard
             let img = NSImage(named: "grain"),
@@ -1143,9 +1478,35 @@ final class BlurOverlayManager: ObservableObject {
     }
 
     private var lastFrontmostWindowNumber: Int?
+    private var lastFocusedPID: pid_t?
+    private var lastHighestWindowNumber: Int?
+    private var lastVisibleBundleIDs: Set<String> = []
+    private var lastBroughtGroupToFrontForIDs: Set<String> = []
     private var lastOverlayVisibility: Bool?
     private var pendingEmptyBundleID: String?
     private var emptyBundleCheckID: UUID?
+
+    private func raiseWindowsForGroup(visibleBundleIDs: Set<String>, keepingFrontmost frontApp: NSRunningApplication) {
+        for app in NSWorkspace.shared.runningApplications {
+            guard let appBundleID = app.bundleIdentifier,
+                  visibleBundleIDs.contains(appBundleID),
+                  app.processIdentifier != frontApp.processIdentifier,
+                  !app.isHidden else { continue }
+            let partnerElement = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetAttributeValue(
+                partnerElement,
+                kAXFrontmostAttribute as CFString,
+                kCFBooleanTrue
+            )
+        }
+
+        let frontAppElement = AXUIElementCreateApplication(frontApp.processIdentifier)
+        AXUIElementSetAttributeValue(
+            frontAppElement,
+            kAXFrontmostAttribute as CFString,
+            kCFBooleanTrue
+        )
+    }
 
     private func updateFrontmostWindow(forceEmptyBundleID: String? = nil) {
         guard isEnabled, let frontApp = NSWorkspace.shared.frontmostApplication else { return }
@@ -1155,6 +1516,10 @@ final class BlurOverlayManager: ObservableObject {
             || ignoredApps.contains(bundleID)
         var shouldShowOverlay = false
         var relativeWindowNumber: Int?
+        var highestGroupWindowNumber: Int?
+        var matchingWindowBounds: [CGRect] = []
+        var activeWindowBounds: CGRect?
+        var visibleBundleIDs: Set<String> = []
 
         if !isIgnored {
             if bundleID == "com.mexelrobi.Blurrius" {
@@ -1163,7 +1528,15 @@ final class BlurOverlayManager: ObservableObject {
                 pendingEmptyBundleID = nil
                 emptyBundleCheckID = nil
             } else {
-                let visibleBundleIDs = groupBundleIDs(for: bundleID)
+                visibleBundleIDs = groupBundleIDs(for: bundleID)
+                if visibleBundleIDs != lastVisibleBundleIDs {
+                    lastBroughtGroupToFrontForIDs = []
+                }
+                if visibleBundleIDs.count > 1,
+                   visibleBundleIDs != lastBroughtGroupToFrontForIDs {
+                    lastBroughtGroupToFrontForIDs = visibleBundleIDs
+                    raiseWindowsForGroup(visibleBundleIDs: visibleBundleIDs, keepingFrontmost: frontApp)
+                }
                 let visibleProcessIDs = Set(NSWorkspace.shared.runningApplications.compactMap { app -> pid_t? in
                     guard let runningBundleID = app.bundleIdentifier,
                           visibleBundleIDs.contains(runningBundleID) else { return nil }
@@ -1180,24 +1553,17 @@ final class BlurOverlayManager: ObservableObject {
                 }
 
                 shouldShowOverlay = !matchingWindows.isEmpty
+                highestGroupWindowNumber = matchingWindows.first?[kCGWindowNumber as String] as? Int
                 relativeWindowNumber = matchingWindows.last?[kCGWindowNumber as String] as? Int
-
-                if matchingWindows.isEmpty, lastOverlayVisibility == true, forceEmptyBundleID != bundleID {
-                    shouldShowOverlay = true
-                    if pendingEmptyBundleID != bundleID {
-                        let checkID = UUID()
-                        pendingEmptyBundleID = bundleID
-                        emptyBundleCheckID = checkID
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                            guard let self, self.emptyBundleCheckID == checkID else { return }
-                            self.pendingEmptyBundleID = nil
-                            self.emptyBundleCheckID = nil
-                            self.updateFrontmostWindow(forceEmptyBundleID: bundleID)
-                        }
-                    }
-                } else {
-                    pendingEmptyBundleID = nil
-                    emptyBundleCheckID = nil
+                let visibleWindowBounds = matchingWindows.compactMap { window -> CGRect? in
+                    guard let bounds = window[kCGWindowBounds as String] as? NSDictionary else { return nil }
+                    var rect = CGRect.zero
+                    guard CGRectMakeWithDictionaryRepresentation(bounds, &rect), !rect.isEmpty else { return nil }
+                    return rect
+                }
+                matchingWindowBounds = visibleWindowBounds
+                activeWindowBounds = visibleWindowBounds.reduce(nil as CGRect?) { partial, rect in
+                    partial.map { $0.union(rect) } ?? rect
                 }
             }
         } else {
@@ -1208,32 +1574,131 @@ final class BlurOverlayManager: ObservableObject {
         if let number = relativeWindowNumber {
             if number != lastFrontmostWindowNumber {
                 overlayWindows.values.forEach { $0.order(.below, relativeTo: number) }
-                if lastFrontmostWindowNumber != nil, lastOverlayVisibility == true {
-                    let windowsToAnimate = Array(overlayWindows.values)
-                    NSAnimationContext.runAnimationGroup({ context in
-                        context.duration = 0.09
-                        context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                        windowsToAnimate.forEach { $0.animator().alphaValue = 0.92 }
-                    }, completionHandler: {
-                        guard self.lastOverlayVisibility == true else { return }
-                        NSAnimationContext.runAnimationGroup { context in
-                            context.duration = 0.09
-                            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                            windowsToAnimate.forEach { $0.animator().alphaValue = 1 }
-                        }
-                    })
-                }
                 lastFrontmostWindowNumber = number
             }
         } else if pendingEmptyBundleID == nil {
             lastFrontmostWindowNumber = nil
         }
 
-        guard lastOverlayVisibility != shouldShowOverlay else { return }
-        lastOverlayVisibility = shouldShowOverlay
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.25
-            overlayWindows.values.forEach { $0.animator().alphaValue = shouldShowOverlay ? 1 : 0 }
+        if shouldShowOverlay, let highestGroupWindowNumber {
+            let focusedPID = frontApp.processIdentifier
+            let focusChanged = focusedPID != lastFocusedPID
+                || highestGroupWindowNumber != lastHighestWindowNumber
+            let now = CACurrentMediaTime()
+            let isDuplicateTrigger = transitionTriggerPID == focusedPID
+                && now - transitionTriggerTime < 0.12
+
+            let currentWindowRects = matchingWindowBounds.map { cocoaScreenRect(from: $0) }
+            let visibleBundleIDsChanged = visibleBundleIDs != lastVisibleBundleIDs
+            if focusChanged, lastOverlayVisibility == true {
+                if let lowestGroupWindowNumber = relativeWindowNumber {
+                    overlayWindows.values.forEach { $0.order(.below, relativeTo: lowestGroupWindowNumber) }
+                    lastFrontmostWindowNumber = lowestGroupWindowNumber
+                }
+                let recentMouseClick = lastMouseClickTime > 0 && now - lastMouseClickTime <= 0.6
+                if visibleBundleIDsChanged, !isAmbientModeEnabled, recentMouseClick, !isDuplicateTrigger,
+                   let lowestGroupWindowNumber = relativeWindowNumber {
+                    startWindowSwitchTransition(
+                        currentWindowRects: currentWindowRects,
+                        previousWindowRects: lastActiveWindowRects,
+                        highestWindowNumber: highestGroupWindowNumber,
+                        lowestWindowNumber: lowestGroupWindowNumber
+                    )
+                    transitionTriggerPID = focusedPID
+                    transitionTriggerTime = now
+                } else {
+                    clearActiveWindowSwitchTransition()
+                }
+            }
+            lastActiveWindowRects = currentWindowRects
+            lastFocusedPID = focusedPID
+            lastHighestWindowNumber = highestGroupWindowNumber
+        } else {
+            lastFocusedPID = nil
+            lastHighestWindowNumber = nil
+            lastActiveWindowRects = []
+            clearActiveWindowSwitchTransition()
+        }
+
+        if lastOverlayVisibility != shouldShowOverlay {
+            lastOverlayVisibility = shouldShowOverlay
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.25
+                overlayWindows.values.forEach { $0.animator().alphaValue = shouldShowOverlay ? 1 : 0 }
+            }
+        }
+
+        currentFrontmostWindowBounds = shouldShowOverlay ? activeWindowBounds : nil
+        updateAmbientMasks(for: currentFrontmostWindowBounds)
+        if visibleBundleIDs.isEmpty {
+            lastBroughtGroupToFrontForIDs = []
+        }
+        lastVisibleBundleIDs = visibleBundleIDs
+    }
+
+    private func cocoaScreenRect(from cgRect: CGRect) -> CGRect {
+        let primaryScreenHeight = NSScreen.screens.first?.frame.height ?? 0
+        return CGRect(
+            x: cgRect.minX,
+            y: primaryScreenHeight - cgRect.maxY,
+            width: cgRect.width,
+            height: cgRect.height
+        )
+    }
+
+    private func startWindowSwitchTransition(
+        currentWindowRects: [CGRect],
+        previousWindowRects: [CGRect],
+        highestWindowNumber: Int,
+        lowestWindowNumber: Int
+    ) {
+        guard !isAmbientModeEnabled else { return }
+        let token = UUID()
+        transitionToken = token
+
+        for screen in NSScreen.screens {
+            guard
+                let id = screen.deviceDescription[.init("NSScreenNumber")] as? CGDirectDisplayID,
+                let window = overlayWindows[id],
+                let effect = effectViews[id],
+                let rootLayer = effect.layer
+            else { continue }
+
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            let mask = WindowSwitchCrossfadeMaskLayer(
+                frame: effect.bounds,
+                screenFrame: screen.frame,
+                scale: backingScale(for: effect),
+                previousWindowRects: previousWindowRects,
+                currentWindowRects: currentWindowRects
+            )
+            rootLayer.mask = mask
+            windowSwitchCrossfadeMasks[id] = mask
+            CATransaction.commit()
+            window.order(.above, relativeTo: highestWindowNumber)
+            mask.animateWindowCrossfade(duration: 0.55)
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self] in
+            guard let self, self.transitionToken == token else { return }
+            self.overlayWindows.values.forEach { $0.order(.below, relativeTo: lowestWindowNumber) }
+            self.lastFrontmostWindowNumber = lowestWindowNumber
+            self.clearActiveWindowSwitchTransition(restoreWindowOrdering: false)
+        }
+    }
+
+    private func clearActiveWindowSwitchTransition(restoreWindowOrdering: Bool = true) {
+        transitionToken = UUID()
+        let activeMasks = windowSwitchCrossfadeMasks
+        windowSwitchCrossfadeMasks.removeAll()
+        for (id, effect) in effectViews {
+            guard let crossfadeMask = activeMasks[id],
+                  effect.layer?.mask === crossfadeMask else { continue }
+            restoreAmbientMask(for: id, effect: effect)
+        }
+        if restoreWindowOrdering, let windowNumber = lastFrontmostWindowNumber {
+            overlayWindows.values.forEach { $0.order(.below, relativeTo: windowNumber) }
         }
     }
 
@@ -1241,6 +1706,7 @@ final class BlurOverlayManager: ObservableObject {
     @objc private func rebuildOverlays() {
         guard isEnabled, !isTransitioning else { return }
         isTransitioning = true
+        teardownTransitionOverlays()
         let windows = Array(overlayWindows.values)
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.15
@@ -1253,20 +1719,33 @@ final class BlurOverlayManager: ObservableObject {
             self.colorLayers.removeAll()
             self.grainLayers.removeAll()
             self.flashlightMasks.removeAll()
-            self.flashlightPositions.removeAll()
-            self.flashlightCurrentPositions.removeAll()
-            self.flashlightTargetPositions.removeAll()
+            self.ambientMaskLayers.removeAll()
+            self.ambientMaskRects.removeAll()
             self.createOrUpdateOverlays()
             self.updateOverlays()
-            self.lastFrontmostWindowNumber = nil
             self.lastOverlayVisibility = nil
-            self.overlayWindows.values.forEach { $0.alphaValue = 0 }
+            self.lastFrontmostWindowNumber = nil
+            self.lastFocusedPID = nil
+            self.lastHighestWindowNumber = nil
+            self.lastVisibleBundleIDs = []
+            self.lastBroughtGroupToFrontForIDs = []
+            self.lastActiveWindowRects = []
             self.updateFrontmostWindow()
             self.updateFlashlightMonitoring()
             self.updateFlashlightVisibility()
             self.updateFlashlightPath()
+            // MARK: Fade back in
+            self.overlayWindows.values.forEach { window in
+                window.alphaValue = 0
+                window.orderFrontRegardless()
+                NSAnimationContext.runAnimationGroup({ context in
+                    context.duration = 0.25
+                    window.animator().alphaValue = 1
+                })
+            }
             self.isTransitioning = false
         })
     }
+
 }
 #endif
