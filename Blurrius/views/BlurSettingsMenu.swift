@@ -934,7 +934,7 @@ struct BlurSettingsMenu: View {
                     height: proxy.size.height
                 )
 
-                SettingsBackdropView(blurRadius: 8, saturation: 1, grainIntensity: 0.05)
+                SettingsBackdropView(blurRadius: 8, saturation: 1, grainIntensity: 0.00)
                     .mask(
                         RoundedRectangle(cornerRadius: corner, style: .continuous)
                             .path(in: rect)
