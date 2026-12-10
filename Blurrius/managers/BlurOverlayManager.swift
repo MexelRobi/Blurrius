@@ -580,6 +580,8 @@ final class BlurOverlayManager: ObservableObject {
     private var mouseMoveMonitor: Any?
     private var mouseDownMonitor: Any?
     private var localMouseDownMonitor: Any?
+    private var focusClickEventTap: CFMachPort?
+    private var focusClickRunLoopSource: CFRunLoopSource?
     private var lastMouseClickTime: CFTimeInterval = 0
     private var modifierFlagsMonitor: Any?
     private var localModifierFlagsMonitor: Any?
@@ -682,6 +684,126 @@ final class BlurOverlayManager: ObservableObject {
         loadDefaults()
     }
 
+    private func installFocusClickEventTap() {
+        guard focusClickEventTap == nil else { return }
+        let eventMask = CGEventMask(1 << CGEventType.leftMouseDown.rawValue)
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: eventMask,
+            callback: { _, type, event, refcon in
+                guard let refcon else { return Unmanaged.passUnretained(event) }
+                let manager = Unmanaged<BlurOverlayManager>.fromOpaque(refcon).takeUnretainedValue()
+
+                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                    if let tap = manager.focusClickEventTap {
+                        CGEvent.tapEnable(tap: tap, enable: true)
+                    }
+                    return Unmanaged.passUnretained(event)
+                }
+                guard type == .leftMouseDown else { return Unmanaged.passUnretained(event) }
+
+                manager.lastMouseClickTime = CACurrentMediaTime()
+                return manager.shouldSwallowFocusClick(at: event.location)
+                    ? nil
+                    : Unmanaged.passUnretained(event)
+            },
+            userInfo: Unmanaged.passUnretained(self).toOpaque()
+        ) else { return }
+
+        focusClickEventTap = tap
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        focusClickRunLoopSource = source
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+    }
+
+    private func removeFocusClickEventTap() {
+        if let source = focusClickRunLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+            focusClickRunLoopSource = nil
+        }
+        if let tap = focusClickEventTap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+            focusClickEventTap = nil
+        }
+    }
+
+    private func shouldSwallowFocusClick(at location: CGPoint) -> Bool {
+        guard lastOverlayVisibility == true else { return false }
+        guard !NSApp.windows.contains(where: { window in
+            window.isVisible && !overlayWindows.values.contains(window)
+        }) else { return false }
+
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+        guard let targetWindow = windows.first(where: { window in
+            guard ((window[kCGWindowAlpha as String] as? Double) ?? 0) > 0,
+                  let bounds = window[kCGWindowBounds as String] as? NSDictionary else { return false }
+            var rect = CGRect.zero
+            return CGRectMakeWithDictionaryRepresentation(bounds, &rect) && rect.contains(location)
+        }),
+        ((targetWindow[kCGWindowLayer as String] as? Int) == 0),
+        let targetPID = targetWindow[kCGWindowOwnerPID as String] as? pid_t,
+        let targetApp = NSRunningApplication(processIdentifier: targetPID),
+        let bundleID = targetApp.bundleIdentifier,
+        !lastVisibleBundleIDs.contains(bundleID),
+        bundleID != "com.apple.finder",
+        bundleID != "com.mexelrobi.Blurrius",
+        !ignoredApps.contains(bundleID) else { return false }
+
+        let boundsDictionary = targetWindow[kCGWindowBounds as String] as? NSDictionary
+        var targetBounds = CGRect.zero
+        guard let boundsDictionary,
+              CGRectMakeWithDictionaryRepresentation(boundsDictionary, &targetBounds) else { return false }
+
+        DispatchQueue.main.async { [weak self, targetApp] in
+            guard let self else { return }
+            targetApp.activate(options: [])
+            self.raiseAccessibilityWindow(processIdentifier: targetPID, matching: targetBounds, clickLocation: location)
+        }
+        return true
+    }
+
+    private func raiseAccessibilityWindow(processIdentifier: pid_t, matching targetBounds: CGRect, clickLocation: CGPoint) {
+        let appElement = AXUIElementCreateApplication(processIdentifier)
+        var windowsValue: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsValue) == .success,
+              let windows = windowsValue as? [AXUIElement] else { return }
+
+        var closestWindow: AXUIElement?
+        var closestDifference = CGFloat.greatestFiniteMagnitude
+        for window in windows {
+            var positionValue: CFTypeRef?
+            var sizeValue: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &positionValue) == .success,
+                  AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &sizeValue) == .success,
+                  let positionValue = positionValue as! AXValue?,
+                  let sizeValue = sizeValue as! AXValue? else { continue }
+            var position = CGPoint.zero
+            var size = CGSize.zero
+            guard AXValueGetValue(positionValue, .cgPoint, &position),
+                  AXValueGetValue(sizeValue, .cgSize, &size) else { continue }
+
+            let frame = CGRect(origin: position, size: size)
+            guard frame.contains(clickLocation) else { continue }
+            let difference = abs(frame.minX - targetBounds.minX)
+                + abs(frame.minY - targetBounds.minY)
+                + abs(frame.width - targetBounds.width)
+                + abs(frame.height - targetBounds.height)
+            if difference < closestDifference {
+                closestDifference = difference
+                closestWindow = window
+            }
+        }
+
+        if let closestWindow {
+            AXUIElementPerformAction(closestWindow, kAXRaiseAction as CFString)
+        }
+    }
+
     private func handleMouseDownEvent() {
         lastMouseClickTime = CACurrentMediaTime()
         updateFrontmostWindow()
@@ -716,6 +838,7 @@ final class BlurOverlayManager: ObservableObject {
 
     deinit {
         NotificationCenter.default.removeObserver(self)
+        removeFocusClickEventTap()
         if let monitor = mouseMoveMonitor { NSEvent.removeMonitor(monitor) }
         if let monitor = mouseDownMonitor { NSEvent.removeMonitor(monitor) }
         if let monitor = localMouseDownMonitor { NSEvent.removeMonitor(monitor) }
@@ -740,6 +863,7 @@ final class BlurOverlayManager: ObservableObject {
                 self.applySystemUIState()
                 self.overlayWindows.values.forEach { $0.animations = [:] }
                 self.isEnabled = true
+                self.installFocusClickEventTap()
                 self.startMouseDownMonitoring()
                 self.createOrUpdateOverlays()
                 self.updateOverlays()
@@ -768,6 +892,7 @@ final class BlurOverlayManager: ObservableObject {
     }
 
     func disable() {
+        removeFocusClickEventTap()
         stopMouseDownMonitoring()
         lastVisibleBundleIDs = []
         lastBroughtGroupToFrontForIDs = []
@@ -1677,10 +1802,10 @@ final class BlurOverlayManager: ObservableObject {
             windowSwitchCrossfadeMasks[id] = mask
             CATransaction.commit()
             window.order(.above, relativeTo: highestWindowNumber)
-            mask.animateWindowCrossfade(duration: 0.55)
+            mask.animateWindowCrossfade(duration: 0.36)
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in
             guard let self, self.transitionToken == token else { return }
             self.overlayWindows.values.forEach { $0.order(.below, relativeTo: lowestWindowNumber) }
             self.lastFrontmostWindowNumber = lowestWindowNumber
