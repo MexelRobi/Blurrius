@@ -1,0 +1,1011 @@
+diff --git a/Blurrius.xcodeproj/project.pbxproj b/Blurrius.xcodeproj/project.pbxproj
+index 3f46bef..5185509 100644
+--- a/Blurrius.xcodeproj/project.pbxproj
++++ b/Blurrius.xcodeproj/project.pbxproj
+@@ -100,7 +100,7 @@
+ 			attributes = {
+ 				BuildIndependentTargetsInParallel = 1;
+ 				LastSwiftUpdateCheck = 2620;
+-				LastUpgradeCheck = 2620;
++				LastUpgradeCheck = 2720;
+ 				TargetAttributes = {
+ 					E38C2BB12EFEA1540026AEDD = {
+ 						CreatedOnToolsVersion = 26.2;
+@@ -185,6 +185,7 @@
+ 				CLANG_WARN_UNREACHABLE_CODE = YES;
+ 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+ 				COPY_PHASE_STRIP = NO;
++				DEAD_CODE_STRIPPING = YES;
+ 				DEBUG_INFORMATION_FORMAT = dwarf;
+ 				DEVELOPMENT_TEAM = C2586ZS689;
+ 				ENABLE_STRICT_OBJC_MSGSEND = YES;
+@@ -210,6 +211,7 @@
+ 				MTL_FAST_MATH = YES;
+ 				ONLY_ACTIVE_ARCH = YES;
+ 				SDKROOT = macosx;
++				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+ 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+ 				SWIFT_EMIT_LOC_STRINGS = YES;
+ 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+@@ -250,6 +252,7 @@
+ 				CLANG_WARN_UNREACHABLE_CODE = YES;
+ 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+ 				COPY_PHASE_STRIP = NO;
++				DEAD_CODE_STRIPPING = YES;
+ 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+ 				DEVELOPMENT_TEAM = C2586ZS689;
+ 				ENABLE_NS_ASSERTIONS = NO;
+@@ -268,6 +271,7 @@
+ 				MTL_ENABLE_DEBUG_INFO = NO;
+ 				MTL_FAST_MATH = YES;
+ 				SDKROOT = macosx;
++				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+ 				SWIFT_COMPILATION_MODE = wholemodule;
+ 				SWIFT_EMIT_LOC_STRINGS = YES;
+ 			};
+@@ -282,6 +286,7 @@
+ 				CODE_SIGN_STYLE = Automatic;
+ 				COMBINE_HIDPI_IMAGES = YES;
+ 				CURRENT_PROJECT_VERSION = 1;
++				DEAD_CODE_STRIPPING = YES;
+ 				DEVELOPMENT_TEAM = C2586ZS689;
+ 				ENABLE_APP_SANDBOX = NO;
+ 				ENABLE_HARDENED_RUNTIME = YES;
+@@ -303,7 +308,7 @@
+ 					"$(inherited)",
+ 					"@executable_path/../Frameworks",
+ 				);
+-				MACOSX_DEPLOYMENT_TARGET = 15.0;
++				MACOSX_DEPLOYMENT_TARGET = 13.0;
+ 				MARKETING_VERSION = 2.6;
+ 				PRODUCT_BUNDLE_IDENTIFIER = com.mexelrobi.Blurrius;
+ 				PRODUCT_NAME = "$(TARGET_NAME)";
+@@ -332,6 +337,7 @@
+ 				CODE_SIGN_STYLE = Automatic;
+ 				COMBINE_HIDPI_IMAGES = YES;
+ 				CURRENT_PROJECT_VERSION = 1;
++				DEAD_CODE_STRIPPING = YES;
+ 				DEVELOPMENT_TEAM = C2586ZS689;
+ 				ENABLE_APP_SANDBOX = NO;
+ 				ENABLE_HARDENED_RUNTIME = YES;
+@@ -353,7 +359,7 @@
+ 					"$(inherited)",
+ 					"@executable_path/../Frameworks",
+ 				);
+-				MACOSX_DEPLOYMENT_TARGET = 15.0;
++				MACOSX_DEPLOYMENT_TARGET = 13.0;
+ 				MARKETING_VERSION = 2.6;
+ 				PRODUCT_BUNDLE_IDENTIFIER = com.mexelrobi.Blurrius;
+ 				PRODUCT_NAME = "$(TARGET_NAME)";
+diff --git a/Blurrius.xcodeproj/xcshareddata/xcschemes/Blurrius.xcscheme b/Blurrius.xcodeproj/xcshareddata/xcschemes/Blurrius.xcscheme
+index 8f050cb..77bf3ec 100644
+--- a/Blurrius.xcodeproj/xcshareddata/xcschemes/Blurrius.xcscheme
++++ b/Blurrius.xcodeproj/xcshareddata/xcschemes/Blurrius.xcscheme
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+ <Scheme
+-   LastUpgradeVersion = "2620"
++   LastUpgradeVersion = "2720"
+    version = "1.7">
+    <BuildAction
+       parallelizeBuildables = "YES"
+diff --git a/Blurrius/BlurriusApp.swift b/Blurrius/BlurriusApp.swift
+index 40cc6a5..d8e7eee 100644
+--- a/Blurrius/BlurriusApp.swift
++++ b/Blurrius/BlurriusApp.swift
+@@ -5,22 +5,22 @@ import AppKit
+ import Cocoa
+ @preconcurrency import Combine
+ 
+-// MARK: MARK: - Globals
++// MARK: - Globals
+ private var globalOverlayManager: BlurOverlayManager?
+ 
+-// MARK: MARK: - C API
++// MARK: - C API
+ 
+ @_cdecl("BlurriusRestoreSystemUI")
+ public func BlurriusRestoreSystemUI() {
+     globalOverlayManager?.restoreOriginalSystemUIState()
+ }
+ 
+-// MARK: MARK: - App Entry
++// MARK: - App Entry
+ 
+ @main
+ struct BlurriusApp: App {
+     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+-    // MARK: MARK: Scene
++    // MARK: Scene
+     var body: some Scene {
+         Settings {
+             Text("Blurrius is running in the menu bar.")
+@@ -30,12 +30,12 @@ struct BlurriusApp: App {
+ }
+ 
+ 
+-// MARK: MARK: - AppDelegate
++// MARK: - AppDelegate
+ 
+ class AppDelegate: NSObject, NSApplicationDelegate {
+-    // MARK: MARK: Properties
++    // MARK: Properties
+     var statusItem: NSStatusItem!
+-    let LockoverlayManager = LockOverlayManager.shared
++    let lockOverlayManager = LockOverlayManager.shared
+     let overlayManager = BlurOverlayManager()
+     var hotkeyManager: GlobalHotkeyManager!
+     let accessibilityManager = AccessibilityManager()
+@@ -45,10 +45,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
+     private var lastAlertedVersion: String?
+ 
+     var panelWindow: NSWindow?
+-    var hostingController: NSHostingController<BlurSettingsMenu>?
+     private var suppressNextPanelOpenUntil: Date?
+ 
+-    // MARK: MARK: Lifecycle
++    // MARK: Lifecycle
+     func applicationDidFinishLaunching(_ notification: Notification) {
+         overlayManager.restoreOriginalSystemUIState()
+         NSApp.mainMenu = NSMenu()
+@@ -121,7 +120,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
+             }
+         }
+         
+-        LockoverlayManager.blurManager = overlayManager
++        lockOverlayManager.blurManager = overlayManager
+         globalOverlayManager = overlayManager
+         atexit(BlurriusRestoreSystemUI)
+     }
+@@ -131,13 +130,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
+             guard let action = FocusModeURLParser.parse(url: url) else { continue }
+             switch action {
+             case .hide:
+-                LockoverlayManager.hide()
++                lockOverlayManager.hide()
+             case .show(let configuration):
+-                guard !LockoverlayManager.isFocusActive else {
++                guard !lockOverlayManager.isFocusActive else {
+                     print("Ignored focus URL while a focus session is already active: \(url.absoluteString)")
+                     continue
+                 }
+-                LockoverlayManager.show(configuration: configuration)
++                lockOverlayManager.show(configuration: configuration)
+             }
+         }
+     }
+@@ -146,22 +145,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
+         overlayManager.restoreOriginalSystemUIState()
+     }
+     
+-    // MARK: MARK: Updates
++    // MARK: Updates
+     func startHourlyUpdateLoop() {
+         func scheduleNext() {
+             // MARK: Avoid overlapping checks
+             if self.isCheckingForUpdates { return }
+-            // MARK: Prüfe nur, wenn Auto-Update aktiviert ist
++            // Check for updates only when automatic updates are enabled.
+             if self.autoCheckUpdates {
+                 self.checkForUpdates()
+             }
+-            // MARK: 1 Stunde später erneut planen
++            // Schedule the next check in one hour.
+             DispatchQueue.global(qos: .background).asyncAfter(deadline: .now() + 3600) {
+                 scheduleNext()
+             }
+         }
+         
+-        // MARK: Erste Ausführung sofort oder verzögert starten
++        // Start the first check immediately or after a delay.
+         scheduleNext()
+     }
+     
+@@ -191,7 +190,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
+         }
+     }
+     
+-    // MARK: MARK: Panel Handling
++    // MARK: Panel Handling
+ 
+     @objc private func togglePanel() {
+         if panelWindow == nil || panelWindow?.isVisible == false {
+@@ -202,7 +201,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
+             suppressNextPanelOpenUntil = nil
+             showPanel()
+             overlayManager.settingsMenuReloadID = UUID()
+-            LockoverlayManager.clearRuntimeCaches()
++            lockOverlayManager.clearRuntimeCaches()
+         } else {
+             closePanel()
+         }
+diff --git a/Blurrius/Localizable.xcstrings b/Blurrius/Localizable.xcstrings
+index e12ecda..ed4bc75 100644
+--- a/Blurrius/Localizable.xcstrings
++++ b/Blurrius/Localizable.xcstrings
+@@ -8,7 +8,7 @@
+     "Add App" : {
+ 
+     },
+-    "Allow Accessibility" : {
++    "Grant Accessibility permission to enable window tracking and global hotkeys." : {
+ 
+     },
+     "Ambient Mode" : {
+@@ -44,7 +44,7 @@
+     "Disable" : {
+ 
+     },
+-    "Duration in hours, minutes and seconds" : {
++    "Duration in hours, minutes, and seconds" : {
+       "comment" : "An accessibility label describing the text fields for entering the duration of the focus mode in hours, minutes, and seconds.",
+       "isCommentAutoGenerated" : true
+     },
+@@ -83,14 +83,14 @@
+     "More Settings" : {
+ 
+     },
+-    "No Permission" : {
++    "Accessibility Permission Required" : {
+ 
+     },
+     "No other active app found." : {
+       "comment" : "A message indicating that there are no other active applications on the system.",
+       "isCommentAutoGenerated" : true
+     },
+-    "No updates available" : {
++    "No Updates Available" : {
+       "comment" : "Alert title when no update is found"
+     },
+     "OK" : {
+diff --git a/Blurrius/extensions/CardStyle.swift b/Blurrius/extensions/CardStyle.swift
+index 2471e50..6acc482 100644
+--- a/Blurrius/extensions/CardStyle.swift
++++ b/Blurrius/extensions/CardStyle.swift
+@@ -1,9 +1,9 @@
+ import SwiftUI
+ 
+-// MARK: MARK: - View+CardStyle
++// MARK: - View+CardStyle
+ // MARK: A reusable card-style modifier for SwiftUI views with optional glass effect on macOS 26+
+ public extension View {
+-    // MARK: MARK: API
++    // MARK: API
+     @ViewBuilder
+     func cardStyle(cornerRadius: CGFloat, padding: CGFloat = 20, glass: Bool = true) -> some View {
+         if #available(macOS 26.0, *) {
+@@ -24,12 +24,7 @@ public extension View {
+                 .frame(minHeight: 60)
+                 .frame(maxWidth: 300, alignment: .leading)
+                 .cornerRadius(cornerRadius)
+-                .background(
+-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+-                        .fill(.ultraThinMaterial)
+-                        
+-                        .stroke(Color.white.opacity(1.0), lineWidth: 0.5)
+-                )
++                .background(.ultraThinMaterial)
+                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                 .buttonStyle(.plain)
+                 .toggleStyle(.switch)
+diff --git a/Blurrius/extensions/CurrentAppToggle.swift b/Blurrius/extensions/CurrentAppToggle.swift
+index 9f97413..c8e47c6 100644
+--- a/Blurrius/extensions/CurrentAppToggle.swift
++++ b/Blurrius/extensions/CurrentAppToggle.swift
+@@ -1,14 +1,14 @@
+ import SwiftUI
+ import AppKit
+ 
+-// MARK: MARK: - CurrentAppToggle
++// MARK: - CurrentAppToggle
+ struct CurrentAppToggle: View {
+-    // MARK: MARK: Properties
++    // MARK: Properties
+     @ObservedObject var manager: BlurOverlayManager
+-    // MARK: Funktion: aktuelle App hinter Blurrius holen
++    // Fetch the frontmost app behind Blurrius.
+     @State private var currentApp: NSRunningApplication?
+ 
+-    // MARK: MARK: Helpers
++    // MARK: Helpers
+     private func updateCurrentApp() {
+         let selfBundleID = Bundle.main.bundleIdentifier ?? ""
+         
+@@ -18,7 +18,7 @@ struct CurrentAppToggle: View {
+             return
+         }
+ 
+-        // MARK: Erste sichtbare App mit regular activationPolicy
++        // Find the first visible app with a regular activation policy.
+         if let firstWindow = windowList.first(where: { window in
+             guard
+                 let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+@@ -40,7 +40,7 @@ struct CurrentAppToggle: View {
+         }
+     }
+ 
+-    // MARK: MARK: Body
++    // MARK: Body
+     var body: some View {
+         VStack {
+             if let app = currentApp {
+@@ -70,7 +70,7 @@ struct CurrentAppToggle: View {
+                         }
+                         Spacer()
+                         Image(systemName: isIgnored ? "minus" : "plus")
+-                            .controlSize(.extraLarge)
++                            .controlSize(.large)
+                     }
+                     .animation(.easeInOut(duration: 0.25), value: isIgnored)
+                 }
+diff --git a/Blurrius/extensions/FocusModeWidget.swift b/Blurrius/extensions/FocusModeWidget.swift
+index 5313885..172be61 100644
+--- a/Blurrius/extensions/FocusModeWidget.swift
++++ b/Blurrius/extensions/FocusModeWidget.swift
+@@ -11,7 +11,7 @@ import Foundation
+ 
+ struct FocusModeWidget: View {
+     
+-    // Countdown-Dauer in Sekunden
++    // Countdown duration in seconds.
+     @State private var duration: Int = 60
+ 
+     @State private var hoursText: String = "00"
+@@ -100,9 +100,9 @@ struct FocusModeWidget: View {
+                     }
+                     .font(.system(size: 17, weight: .regular, design: .monospaced))
+                     .onAppear { syncTextsFromDuration() }
+-                    .onChange(of: duration) { _, _ in syncTextsFromDuration() }
++                    .onChange(of: duration) { _ in syncTextsFromDuration() }
+                     .accessibilityElement(children: .combine)
+-                    .accessibilityLabel("Duration in hours, minutes and seconds")
++                    .accessibilityLabel("Duration in hours, minutes, and seconds")
+                     
+                     
+                     
+@@ -125,7 +125,7 @@ struct FocusModeWidget: View {
+                     
+                 }
+             }
+-            .buttonBorderShape(.circle)
++            .clipShape(Circle())
+             .buttonStyle(.borderedProminent)
+         
+         
+diff --git a/Blurrius/extensions/NotificationNameAndPublisher.swift b/Blurrius/extensions/NotificationNameAndPublisher.swift
+index bc2ab9d..3689e38 100644
+--- a/Blurrius/extensions/NotificationNameAndPublisher.swift
++++ b/Blurrius/extensions/NotificationNameAndPublisher.swift
+@@ -1,7 +1,7 @@
+ import Foundation
+ import Combine
+ 
+-// MARK: MARK: - Notification.Name+Publisher
++// MARK: - Notification.Name+Publisher
+ 
+ public extension Notification.Name {
+     nonisolated var publisher: NotificationCenter.Publisher {
+diff --git a/Blurrius/extensions/UpdateButton.swift b/Blurrius/extensions/UpdateButton.swift
+index f0fb14a..ace7706 100644
+--- a/Blurrius/extensions/UpdateButton.swift
++++ b/Blurrius/extensions/UpdateButton.swift
+@@ -54,7 +54,7 @@ struct UpdateButton: View {
+                     isChecking = false
+                     DispatchQueue.main.async {
+                     let alert = NSAlert()
+-                    alert.messageText = NSLocalizedString("No updates available", comment: "Alert title when no update is found")
++                    alert.messageText = NSLocalizedString("No Updates Available", comment: "Alert title when no update is found")
+                     alert.informativeText = NSLocalizedString("You are already using the latest version.", comment: "Alert description when no update is found")
+                     alert.alertStyle = .informational
+                     alert.addButton(withTitle: NSLocalizedString("OK", comment: "OK button title"))
+diff --git a/Blurrius/helpers/AccessibilityError.swift b/Blurrius/helpers/AccessibilityError.swift
+index d24299d..adf55e7 100644
+--- a/Blurrius/helpers/AccessibilityError.swift
++++ b/Blurrius/helpers/AccessibilityError.swift
+@@ -10,9 +10,9 @@ import Foundation
+ import Cocoa
+ @preconcurrency import Combine
+ 
+-// MARK: MARK: - AccessibilityManager & Error
++// MARK: - AccessibilityManager & Error
+ 
+-// MARK: MARK: Error
++// MARK: Error
+ private enum AccessibilityError: Error, LocalizedError {
+     case accessibilityPermissionNotGranted
+     var errorDescription: String? {
+@@ -23,12 +23,12 @@ private enum AccessibilityError: Error, LocalizedError {
+     }
+ }
+ 
+-// MARK: MARK: Manager
++// MARK: Manager
+ nonisolated final class AccessibilityManager: @unchecked Sendable {
+-    // MARK: MARK: Callbacks
++    // MARK: Callbacks
+     var onPermissionChange: (() -> Void)?
+ 
+-    // MARK: MARK: Permission Checks
++    // MARK: Permission Checks
+     static func checkAccessibilityPermission() throws {
+         try self.requestPermissionHelper(displayPrompt: false)
+     }
+@@ -49,7 +49,7 @@ nonisolated final class AccessibilityManager: @unchecked Sendable {
+         }
+     }
+ 
+-    // MARK: MARK: Combine
++    // MARK: Combine
+     private var cancellable: AnyCancellable?
+     private var trustCheckTimer: Timer?
+     private var lastTrusted: Bool?
+diff --git a/Blurrius/managers/BlurOverlayManager.swift b/Blurrius/managers/BlurOverlayManager.swift
+index e03962a..038c38c 100644
+--- a/Blurrius/managers/BlurOverlayManager.swift
++++ b/Blurrius/managers/BlurOverlayManager.swift
+@@ -9,7 +9,7 @@ final class GrainPatternLayer: CALayer {
+     private let grainImage: CGImage
+     private let seed: UInt64
+ 
+-    // < 1.0 macht die Körnung sichtbar feiner.
++    // Values below 1.0 make the grain visibly finer.
+     var patternScale: CGFloat = 0.5 {
+         didSet { setNeedsDisplay() }
+     }
+@@ -31,7 +31,7 @@ final class GrainPatternLayer: CALayer {
+             self.patternScale = layer.patternScale
+         } else {
+             self.grainImage = NSImage(size: .zero).cgImage(forProposedRect: nil, context: nil, hints: nil) ?? {
+-                // Fallback wird nie gezeichnet, nur zur Initialisierungspflicht.
++                // This fallback is never drawn; it only satisfies initialization requirements.
+                 let colorSpace = CGColorSpaceCreateDeviceRGB()
+                 return CGContext(
+                     data: nil,
+@@ -59,7 +59,7 @@ final class GrainPatternLayer: CALayer {
+             height: max((CGFloat(grainImage.height) / scale) * patternScale, 1)
+         )
+ 
+-        // Rotationssicher aufziehen: weniger Tiles als Overlap-Grid, aber weiterhin lückenlos.
++        // Use a rotation-safe tile size while avoiding excessive overlap.
+         let rotationSafeScale = CGFloat(2.0.squareRoot())
+         let strideX = max(tileSize.width, 1)
+         let strideY = max(tileSize.height, 1)
+@@ -68,7 +68,7 @@ final class GrainPatternLayer: CALayer {
+             height: tileSize.height * rotationSafeScale
+         )
+ 
+-        // Overscan damit rotierte Tiles den gesamten sichtbaren Bereich überdecken.
++        // Extend the drawing area so rotated tiles cover the visible bounds.
+         let overscan = hypot(drawSize.width, drawSize.height)
+         let startX = -overscan
+         let endX = bounds.width + overscan
+@@ -509,26 +509,26 @@ struct AppGroup: Codable, Identifiable, Equatable {
+     var bundleIDs: [String]
+ }
+ 
+-// MARK: MARK: - BlurOverlayManager
++// MARK: - BlurOverlayManager
+ 
+ 
+-// MARK: MARK: - Type
++// MARK: - Type
+ final class BlurOverlayManager: ObservableObject {
+ 
+     
+     @Published var settingsMenuReloadID = UUID()
+     private let grainSeed: UInt64 = .random(in: UInt64.min...UInt64.max)
+     
+-    // MARK: MARK: Published State
+-    // MARK: MARK: - State Guards
++    // MARK: Published State
++    // MARK: - State Guards
+     @Published var isTransitioning = false
+ 
+-    // MARK: MARK: - Configurable
++    // MARK: - Configurable
+     @Published var ignoredApps: [String] = [] {
+         didSet {
+-            // MARK: Änderungen sofort speichern
++            // Persist changes immediately.
+             UserDefaults.standard.set(ignoredApps, forKey: "ignoredApps")
+-            // MARK: Overlay ggf. sofort anpassen
++            // Refresh the overlay immediately.
+             updateFrontmostWindow()
+         }
+     }
+@@ -577,7 +577,6 @@ final class BlurOverlayManager: ObservableObject {
+         }
+     }
+ 
+-    private var mouseMoveMonitor: Any?
+     private var mouseDownMonitor: Any?
+     private var localMouseDownMonitor: Any?
+     private var focusClickEventTap: CFMachPort?
+@@ -592,14 +591,11 @@ final class BlurOverlayManager: ObservableObject {
+     private var flashlightTimer: DispatchSourceTimer?
+     private var flashlightIdleTimer: DispatchSourceTimer?
+     private var flashlightCurrentPositions: [CGDirectDisplayID: CGPoint] = [:]
+-    private var flashlightTargetPositions: [CGDirectDisplayID: CGPoint] = [:]
+     private var flashlightFPS: Int = 60 { didSet { restartFlashlightTimerIfNeeded() } }
+     private var flashlightSmoothing: CGFloat = 0.3 // 0..1, higher = more responsive
+     private let flashlightEpsilon: CGFloat = 0.75
+ 
+-    // Throttling and active-screen tracking for flashlight updates
+-    private var isCoalescingMouse = false
+-    private let flashlightUpdateInterval: TimeInterval = 1.0 / 60.0 // ~60 FPS
++    // Active-screen tracking for flashlight updates
+     private var activeFlashlightScreenID: CGDirectDisplayID?
+     private var lastDesiredFPS: Int = 60
+     private var lastFPSChangeTime: CFTimeInterval = CACurrentMediaTime()
+@@ -654,8 +650,8 @@ final class BlurOverlayManager: ObservableObject {
+     @Published var isEnabled: Bool = false
+     
+ 
+-    // MARK: MARK: Internal Storage
+-    // MARK: MARK: - Internal
++    // MARK: Internal Storage
++    // MARK: - Internal
+     private var overlayWindows: [CGDirectDisplayID: NSWindow] = [:]
+     private var effectViews: [CGDirectDisplayID: CustomBackdropView] = [:]
+     private var windowSwitchCrossfadeMasks: [CGDirectDisplayID: CALayer] = [:]
+@@ -672,8 +668,8 @@ final class BlurOverlayManager: ObservableObject {
+ 
+     private var keyWindowTimer: Timer?
+ 
+-    // MARK: MARK: Init / Deinit
+-    // MARK: MARK: - Init
++    // MARK: Init / Deinit
++    // MARK: - Init
+     init() {
+         NotificationCenter.default.addObserver(
+             self,
+@@ -839,7 +835,6 @@ final class BlurOverlayManager: ObservableObject {
+     deinit {
+         NotificationCenter.default.removeObserver(self)
+         removeFocusClickEventTap()
+-        if let monitor = mouseMoveMonitor { NSEvent.removeMonitor(monitor) }
+         if let monitor = mouseDownMonitor { NSEvent.removeMonitor(monitor) }
+         if let monitor = localMouseDownMonitor { NSEvent.removeMonitor(monitor) }
+         if let monitor = modifierFlagsMonitor { NSEvent.removeMonitor(monitor) }
+@@ -849,7 +844,7 @@ final class BlurOverlayManager: ObservableObject {
+         keyWindowTimer?.invalidate()
+     }
+ 
+-    // MARK: MARK: Enable / Disable
++    // MARK: Enable / Disable
+     private let overlayQueue = DispatchQueue(label: "com.mexelrobi.BlurOverlayQueue")
+ 
+     func enable() {
+@@ -908,7 +903,7 @@ final class BlurOverlayManager: ObservableObject {
+                 windows.forEach { $0.animator().alphaValue = 0 }
+             }
+         }
+-        // MARK: "Warten" auf anderem Thread
++        // Wait on the background queue for the fade-out to finish.
+         overlayQueue.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+             guard let self = self else { return }
+             DispatchQueue.main.async {
+@@ -935,7 +930,7 @@ final class BlurOverlayManager: ObservableObject {
+     }
+ 
+ 
+-    // MARK: MARK: Defaults
++    // MARK: Defaults
+     private func loadDefaults() {
+         let d = UserDefaults.standard
+         grainIntensity = CGFloat(d.double(forKey: "grainIntensity"))
+@@ -1022,7 +1017,7 @@ final class BlurOverlayManager: ObservableObject {
+     }
+ 
+ 
+-    // MARK: MARK: System UI
++    // MARK: System UI
+     private func applySystemUIState() {
+         setSystemUIState(
+             dock: appHidesDock,
+@@ -1075,7 +1070,7 @@ final class BlurOverlayManager: ObservableObject {
+     }
+ 
+ 
+-    // MARK: MARK: Updates
++    // MARK: Updates
+     func updateOverlays() {
+         updateBlurStrength()
+         updateColorLayers()
+@@ -1337,18 +1332,11 @@ final class BlurOverlayManager: ObservableObject {
+                 }
+                 flashlightPositions.removeAll()
+                 flashlightCurrentPositions.removeAll()
+-                flashlightTargetPositions.removeAll()
+                 activeFlashlightScreenID = nil
+             }
+         }
+     }
+ 
+-    private func stopFlashlightMonitoring() {
+-        if let monitor = mouseMoveMonitor { NSEvent.removeMonitor(monitor); mouseMoveMonitor = nil }
+-        stopFlashlightTimer()
+-        stopFlashlightIdleChecker()
+-    }
+-
+     private func teardownFlashlight() {
+         ambientMaskLayers.values.forEach { $0.mask = nil }
+         // Remove masks from effect views to fully release masking costs
+@@ -1362,7 +1350,6 @@ final class BlurOverlayManager: ObservableObject {
+         flashlightMasks.removeAll()
+         flashlightPositions.removeAll()
+         flashlightCurrentPositions.removeAll()
+-        flashlightTargetPositions.removeAll()
+         activeFlashlightScreenID = nil
+         // Ensure timers are stopped
+         stopFlashlightTimer()
+@@ -1388,7 +1375,6 @@ final class BlurOverlayManager: ObservableObject {
+         // Convert global -> window -> view
+         let windowPoint = window.convertPoint(fromScreen: global)
+         let targetLocal = effect.convert(windowPoint, from: nil)
+-        flashlightTargetPositions[id] = targetLocal
+ 
+         // Initialize current position if needed
+         let current = flashlightCurrentPositions[id] ?? targetLocal
+@@ -1476,7 +1462,7 @@ final class BlurOverlayManager: ObservableObject {
+         applyMaskComposition(for: id, effect: effect)
+     }
+ 
+-    // MARK: MARK: Overlay Creation
++    // MARK: Overlay Creation
+     private func createOrUpdateOverlays() {
+         for screen in NSScreen.screens {
+             guard let id = screen.deviceDescription[.init("NSScreenNumber")] as? CGDirectDisplayID else { continue }
+@@ -1593,7 +1579,7 @@ final class BlurOverlayManager: ObservableObject {
+             ?? 2
+     }
+ 
+-    // MARK: MARK: Frontmost Handling
++    // MARK: Frontmost Handling
+     private func startKeyWindowPolling() {
+         guard keyWindowTimer == nil else { return }
+         keyWindowTimer?.invalidate()
+@@ -1608,8 +1594,6 @@ final class BlurOverlayManager: ObservableObject {
+     private var lastVisibleBundleIDs: Set<String> = []
+     private var lastBroughtGroupToFrontForIDs: Set<String> = []
+     private var lastOverlayVisibility: Bool?
+-    private var pendingEmptyBundleID: String?
+-    private var emptyBundleCheckID: UUID?
+ 
+     private func raiseWindowsForGroup(visibleBundleIDs: Set<String>, keepingFrontmost frontApp: NSRunningApplication) {
+         for app in NSWorkspace.shared.runningApplications {
+@@ -1633,7 +1617,7 @@ final class BlurOverlayManager: ObservableObject {
+         )
+     }
+ 
+-    private func updateFrontmostWindow(forceEmptyBundleID: String? = nil) {
++    private func updateFrontmostWindow() {
+         guard isEnabled, let frontApp = NSWorkspace.shared.frontmostApplication else { return }
+         let bundleID = frontApp.bundleIdentifier ?? ""
+         let isIgnored = bundleID == "com.apple.finder"
+@@ -1647,53 +1631,43 @@ final class BlurOverlayManager: ObservableObject {
+         var visibleBundleIDs: Set<String> = []
+ 
+         if !isIgnored {
+-            if bundleID == "com.mexelrobi.Blurrius" {
+-                shouldShowOverlay = true
+-                overlayWindows.values.forEach { $0.orderFrontRegardless() }
+-                pendingEmptyBundleID = nil
+-                emptyBundleCheckID = nil
+-            } else {
+-                visibleBundleIDs = groupBundleIDs(for: bundleID)
+-                if visibleBundleIDs != lastVisibleBundleIDs {
+-                    lastBroughtGroupToFrontForIDs = []
+-                }
+-                if visibleBundleIDs.count > 1,
+-                   visibleBundleIDs != lastBroughtGroupToFrontForIDs {
+-                    lastBroughtGroupToFrontForIDs = visibleBundleIDs
+-                    raiseWindowsForGroup(visibleBundleIDs: visibleBundleIDs, keepingFrontmost: frontApp)
+-                }
+-                let visibleProcessIDs = Set(NSWorkspace.shared.runningApplications.compactMap { app -> pid_t? in
+-                    guard let runningBundleID = app.bundleIdentifier,
+-                          visibleBundleIDs.contains(runningBundleID) else { return nil }
+-                    return app.processIdentifier
+-                })
+-                let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+-                let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+-                let matchingWindows = windows.filter {
+-                    guard let pid = $0[kCGWindowOwnerPID as String] as? pid_t,
+-                          visibleProcessIDs.contains(pid),
+-                          (($0[kCGWindowAlpha as String] as? Double) ?? 0) > 0,
+-                          (($0[kCGWindowLayer as String] as? Int) ?? 0) == 0 else { return false }
+-                    return true
+-                }
++            visibleBundleIDs = groupBundleIDs(for: bundleID)
++            if visibleBundleIDs != lastVisibleBundleIDs {
++                lastBroughtGroupToFrontForIDs = []
++            }
++            if visibleBundleIDs.count > 1,
++               visibleBundleIDs != lastBroughtGroupToFrontForIDs {
++                lastBroughtGroupToFrontForIDs = visibleBundleIDs
++                raiseWindowsForGroup(visibleBundleIDs: visibleBundleIDs, keepingFrontmost: frontApp)
++            }
++            let visibleProcessIDs = Set(NSWorkspace.shared.runningApplications.compactMap { app -> pid_t? in
++                guard let runningBundleID = app.bundleIdentifier,
++                      visibleBundleIDs.contains(runningBundleID) else { return nil }
++                return app.processIdentifier
++            })
++            let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
++            let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
++            let matchingWindows = windows.filter {
++                guard let pid = $0[kCGWindowOwnerPID as String] as? pid_t,
++                      visibleProcessIDs.contains(pid),
++                      (($0[kCGWindowAlpha as String] as? Double) ?? 0) > 0,
++                      (($0[kCGWindowLayer as String] as? Int) ?? 0) == 0 else { return false }
++                return true
++            }
+ 
+-                shouldShowOverlay = !matchingWindows.isEmpty
+-                highestGroupWindowNumber = matchingWindows.first?[kCGWindowNumber as String] as? Int
+-                relativeWindowNumber = matchingWindows.last?[kCGWindowNumber as String] as? Int
+-                let visibleWindowBounds = matchingWindows.compactMap { window -> CGRect? in
+-                    guard let bounds = window[kCGWindowBounds as String] as? NSDictionary else { return nil }
+-                    var rect = CGRect.zero
+-                    guard CGRectMakeWithDictionaryRepresentation(bounds, &rect), !rect.isEmpty else { return nil }
+-                    return rect
+-                }
+-                matchingWindowBounds = visibleWindowBounds
+-                activeWindowBounds = visibleWindowBounds.reduce(nil as CGRect?) { partial, rect in
+-                    partial.map { $0.union(rect) } ?? rect
+-                }
++            shouldShowOverlay = !matchingWindows.isEmpty
++            highestGroupWindowNumber = matchingWindows.first?[kCGWindowNumber as String] as? Int
++            relativeWindowNumber = matchingWindows.last?[kCGWindowNumber as String] as? Int
++            let visibleWindowBounds = matchingWindows.compactMap { window -> CGRect? in
++                guard let bounds = window[kCGWindowBounds as String] as? NSDictionary else { return nil }
++                var rect = CGRect.zero
++                guard CGRectMakeWithDictionaryRepresentation(bounds, &rect), !rect.isEmpty else { return nil }
++                return rect
++            }
++            matchingWindowBounds = visibleWindowBounds
++            activeWindowBounds = visibleWindowBounds.reduce(nil as CGRect?) { partial, rect in
++                partial.map { $0.union(rect) } ?? rect
+             }
+-        } else {
+-            pendingEmptyBundleID = nil
+-            emptyBundleCheckID = nil
+         }
+ 
+         if let number = relativeWindowNumber {
+@@ -1701,7 +1675,7 @@ final class BlurOverlayManager: ObservableObject {
+                 overlayWindows.values.forEach { $0.order(.below, relativeTo: number) }
+                 lastFrontmostWindowNumber = number
+             }
+-        } else if pendingEmptyBundleID == nil {
++        } else {
+             lastFrontmostWindowNumber = nil
+         }
+ 
+@@ -1827,7 +1801,7 @@ final class BlurOverlayManager: ObservableObject {
+         }
+     }
+ 
+-    // MARK: MARK: Rebuild Overlays
++    // MARK: Rebuild Overlays
+     @objc private func rebuildOverlays() {
+         guard isEnabled, !isTransitioning else { return }
+         isTransitioning = true
+diff --git a/Blurrius/managers/LockOverlayManager.swift b/Blurrius/managers/LockOverlayManager.swift
+index ce32839..ca0ba3b 100644
+--- a/Blurrius/managers/LockOverlayManager.swift
++++ b/Blurrius/managers/LockOverlayManager.swift
+@@ -17,7 +17,6 @@ final class LockOverlayManager {
+     private var hasFinished: Bool = false
+     private var overlayWindows: [CGDirectDisplayID: BorderlessWindow] = [:]
+     private var isShowing: Bool = false
+-    private var lastDuration: Int = 0
+     private var endDate: Date? = nil
+     private var activeConfiguration: FocusModeOverlayConfiguration = .default
+ 
+@@ -71,7 +70,6 @@ final class LockOverlayManager {
+         activeConfiguration = normalizedConfiguration
+         endDate = Date().addingTimeInterval(TimeInterval(normalizedConfiguration.duration))
+         startBlockingInput()
+-        lastDuration = normalizedConfiguration.duration
+         // Ensure a window exists and is sized for every screen
+         for screen in screens {
+             let window = ensureWindow(for: screen)
+@@ -301,7 +299,6 @@ final class LockOverlayManager {
+         // Reset state flags
+         isShowing = false
+         hasFinished = true
+-        lastDuration = 0
+     }
+     
+     /// Reloads the overlay state, refreshing windows and input blocking according to current endDate and state.
+diff --git a/Blurrius/views/BlurSettingsMenu.swift b/Blurrius/views/BlurSettingsMenu.swift
+index 0ca77aa..8ffd05d 100644
+--- a/Blurrius/views/BlurSettingsMenu.swift
++++ b/Blurrius/views/BlurSettingsMenu.swift
+@@ -274,13 +274,12 @@ struct SettingsBackdropView: NSViewRepresentable {
+ 
+ 
+ 
+-// MARK: MARK: - BlurSettingsMenu
++// MARK: - BlurSettingsMenu
+ struct BlurSettingsMenu: View {
+-    // MARK: MARK: Properties
++    // MARK: Properties
+     @ObservedObject var manager: BlurOverlayManager
+     @AppStorage("autoCheckUpdates") private var autoCheckUpdates: Bool = true
+     @State private var isChecking = false
+-    @State private var refresh = false
+     
+     let presetColors: [NSColor] = [
+         .systemBlue,
+@@ -311,7 +310,7 @@ struct BlurSettingsMenu: View {
+         isAXTrusted = trusted
+     }
+     
+-    // MARK: MARK: Body
++    // MARK: Body
+     var body: some View {
+         ScrollView {
+             if !isAXTrusted {
+@@ -319,9 +318,9 @@ struct BlurSettingsMenu: View {
+                     Image(systemName: "exclamationmark.triangle.fill")
+                         .font(.system(size: 28, weight: .bold))
+                         .foregroundStyle(.yellow)
+-                    Text("No Permission")
++                    Text("Accessibility Permission Required")
+                         .font(.headline)
+-                    Text("Allow Accessibility")
++                    Text("Grant Accessibility permission to enable window tracking and global hotkeys.")
+                         .font(.subheadline)
+                         .multilineTextAlignment(.center)
+                         .foregroundStyle(.secondary)
+@@ -335,7 +334,6 @@ struct BlurSettingsMenu: View {
+                             .padding(.horizontal, 12)
+                             .padding(.vertical, 6)
+                     }
+-                    .buttonBorderShape(.capsule)
+                     .buttonStyle(.borderedProminent)
+                 }
+                 .padding(24)
+@@ -350,7 +348,7 @@ struct BlurSettingsMenu: View {
+                     
+                     VStack(alignment: .leading, spacing: 8) {
+                         
+-                        // MARK: MARK: Top Controls
++                        // MARK: Top Controls
+                         HStack(alignment: .center) {
+                             VStack(alignment: .leading, spacing: 4) {
+                                 if manager.isEnabled {
+@@ -398,14 +396,14 @@ struct BlurSettingsMenu: View {
+                         }
+                         .clipShape(RoundedRectangle(cornerRadius: 50, style: .continuous))
+                         
+-                        // MARK: MARK: Current App Toggle
++                        // MARK: Current App Toggle
+                         CurrentAppToggle(manager: manager)
+                             .padding(10)
+                             .padding(.horizontal)
+                             .frame(height: 50)
+                             .cardStyle(cornerRadius: 50, padding: 0)
+                         
+-                        // MARK: MARK: Sliders & Colors
++                        // MARK: Sliders & Colors
+                         VStack(alignment: .leading, spacing: 12) {
+                             
+                             VStack(alignment: .leading) {
+@@ -479,7 +477,7 @@ struct BlurSettingsMenu: View {
+                                     }
+                                     .contentShape(Rectangle())
+                                     .onTapGesture {
+-                                        withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
++                                        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
+                                             isColorSettingsExpanded = true
+                                         }
+                                     }
+@@ -489,7 +487,7 @@ struct BlurSettingsMenu: View {
+                                     VStack(alignment: .leading, spacing: 12) {
+                                         HStack {
+                                             Button(action: {
+-                                                withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
++                                                withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
+                                                     isColorSettingsExpanded = false
+                                                 }
+                                             }) {
+@@ -514,7 +512,7 @@ struct BlurSettingsMenu: View {
+                                                         .onTapGesture {
+                                                             manager.overlayColor = color.withAlphaComponent(CGFloat(opacity))
+                                                             manager.updateOverlays()
+-                                                            withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
++                                                            withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
+                                                                 isColorSettingsExpanded = false
+                                                             }
+                                                         }
+@@ -617,7 +615,7 @@ struct BlurSettingsMenu: View {
+                     .animation(.easeInOut(duration: 0.25), value: isMoreSettingsExpanded)
+                     
+                     
+-                    // MARK: MARK: More Settings
++                    // MARK: More Settings
+                     VStack(alignment: .leading, spacing: 12) {
+                         
+                         // Collapsed header container
+@@ -640,7 +638,7 @@ struct BlurSettingsMenu: View {
+                         .cardStyle(cornerRadius: 30)
+                         .contentShape(Rectangle())
+                         .onTapGesture {
+-                            withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
++                            withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
+                                 isMoreSettingsExpanded = true
+                             }
+                         }
+@@ -655,7 +653,7 @@ struct BlurSettingsMenu: View {
+                             // MARK: Back Button
+                             HStack {
+                                 Button(action: {
+-                                    withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
++                                    withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
+                                         isMoreSettingsExpanded = false
+                                     }
+                                 }) {
+@@ -697,7 +695,7 @@ struct BlurSettingsMenu: View {
+                             }
+                             .cardStyle(cornerRadius: 30)
+                             
+-                            // MARK:ignored Apps
++                            // MARK: Ignored Apps
+                             VStack(alignment: .leading, spacing: 8) {
+                                 SettingsSectionHeader(icon: "app.dashed", title: "Ignored Apps") {
+                                     SettingsAddButton {
+@@ -733,7 +731,7 @@ struct BlurSettingsMenu: View {
+                                             Text(appName)
+                                                 .lineLimit(1)
+                                         } else {
+-                                            // MARK: Fallback wenn App nicht gefunden wird
++                                            // Show the bundle identifier if the app cannot be found.
+                                             Text(bundleID)
+                                         }
+                                         Spacer()
+@@ -758,7 +756,7 @@ struct BlurSettingsMenu: View {
+                                     }
+                                     .contentShape(Rectangle())
+                                     .onTapGesture {
+-                                        withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
++                                        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
+                                             isDockSettingsExpanded = true
+                                         }
+                                     }
+@@ -773,7 +771,7 @@ struct BlurSettingsMenu: View {
+                                     }
+                                     .contentShape(Rectangle())
+                                     .onTapGesture {
+-                                        withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
++                                        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
+                                             isDockSettingsExpanded = false
+                                         }
+                                     }
+@@ -788,14 +786,14 @@ struct BlurSettingsMenu: View {
+                                             manager.appHidesMenuBar = false
+                                         }
+                                         DockSelectionRow(
+-                                            title: "Hide dock",
++                                            title: "Hide Dock",
+                                             isSelected: manager.appHidesDock && !manager.appHidesMenuBar
+                                         ) {
+                                             manager.appHidesDock = true
+                                             manager.appHidesMenuBar = false
+                                         }
+                                         DockSelectionRow(
+-                                            title: "Hide menubar",
++                                            title: "Hide Menu Bar",
+                                             isSelected: !manager.appHidesDock && manager.appHidesMenuBar
+                                         ) {
+                                             manager.appHidesDock = false
+@@ -814,7 +812,7 @@ struct BlurSettingsMenu: View {
+                                 .cardStyle(cornerRadius: 30)
+                             }
+                             
+-                            // MARK: Flashlight (Taschenlampe)
++                            // MARK: Flashlight
+                             VStack(alignment: .leading, spacing: 10) {
+                                 SettingsSectionHeader(icon: "flashlight.on.fill", title: "Flashlight") {
+                                     Toggle("On", isOn: $manager.isFlashlightEnabled)

@@ -1,14 +1,14 @@
 import SwiftUI
 import AppKit
 
-// MARK: MARK: - CurrentAppToggle
+// MARK: - CurrentAppToggle
 struct CurrentAppToggle: View {
-    // MARK: MARK: Properties
+    // MARK: Properties
     @ObservedObject var manager: BlurOverlayManager
-    // MARK: Funktion: aktuelle App hinter Blurrius holen
+    // Fetch the frontmost app behind Blurrius.
     @State private var currentApp: NSRunningApplication?
 
-    // MARK: MARK: Helpers
+    // MARK: Helpers
     private func updateCurrentApp() {
         let selfBundleID = Bundle.main.bundleIdentifier ?? ""
         
@@ -18,7 +18,7 @@ struct CurrentAppToggle: View {
             return
         }
 
-        // MARK: Erste sichtbare App mit regular activationPolicy
+        // Find the first visible app with a regular activation policy.
         if let firstWindow = windowList.first(where: { window in
             guard
                 let pid = window[kCGWindowOwnerPID as String] as? pid_t,
@@ -40,7 +40,7 @@ struct CurrentAppToggle: View {
         }
     }
 
-    // MARK: MARK: Body
+    // MARK: Body
     var body: some View {
         VStack {
             if let app = currentApp {
@@ -70,7 +70,7 @@ struct CurrentAppToggle: View {
                         }
                         Spacer()
                         Image(systemName: isIgnored ? "minus" : "plus")
-                            .controlSize(.extraLarge)
+                            .controlSize(.large)
                     }
                     .animation(.easeInOut(duration: 0.25), value: isIgnored)
                 }

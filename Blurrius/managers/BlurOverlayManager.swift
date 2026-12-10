@@ -9,7 +9,7 @@ final class GrainPatternLayer: CALayer {
     private let grainImage: CGImage
     private let seed: UInt64
 
-    // < 1.0 macht die Körnung sichtbar feiner.
+    // Values below 1.0 make the grain visibly finer.
     var patternScale: CGFloat = 0.5 {
         didSet { setNeedsDisplay() }
     }
@@ -31,7 +31,7 @@ final class GrainPatternLayer: CALayer {
             self.patternScale = layer.patternScale
         } else {
             self.grainImage = NSImage(size: .zero).cgImage(forProposedRect: nil, context: nil, hints: nil) ?? {
-                // Fallback wird nie gezeichnet, nur zur Initialisierungspflicht.
+                // This fallback is never drawn; it only satisfies initialization requirements.
                 let colorSpace = CGColorSpaceCreateDeviceRGB()
                 return CGContext(
                     data: nil,
@@ -59,7 +59,7 @@ final class GrainPatternLayer: CALayer {
             height: max((CGFloat(grainImage.height) / scale) * patternScale, 1)
         )
 
-        // Rotationssicher aufziehen: weniger Tiles als Overlap-Grid, aber weiterhin lückenlos.
+        // Use a rotation-safe tile size while avoiding excessive overlap.
         let rotationSafeScale = CGFloat(2.0.squareRoot())
         let strideX = max(tileSize.width, 1)
         let strideY = max(tileSize.height, 1)
@@ -68,7 +68,7 @@ final class GrainPatternLayer: CALayer {
             height: tileSize.height * rotationSafeScale
         )
 
-        // Overscan damit rotierte Tiles den gesamten sichtbaren Bereich überdecken.
+        // Extend the drawing area so rotated tiles cover the visible bounds.
         let overscan = hypot(drawSize.width, drawSize.height)
         let startX = -overscan
         let endX = bounds.width + overscan
@@ -509,26 +509,26 @@ struct AppGroup: Codable, Identifiable, Equatable {
     var bundleIDs: [String]
 }
 
-// MARK: MARK: - BlurOverlayManager
+// MARK: - BlurOverlayManager
 
 
-// MARK: MARK: - Type
+// MARK: - Type
 final class BlurOverlayManager: ObservableObject {
 
     
     @Published var settingsMenuReloadID = UUID()
     private let grainSeed: UInt64 = .random(in: UInt64.min...UInt64.max)
     
-    // MARK: MARK: Published State
-    // MARK: MARK: - State Guards
+    // MARK: Published State
+    // MARK: - State Guards
     @Published var isTransitioning = false
 
-    // MARK: MARK: - Configurable
+    // MARK: - Configurable
     @Published var ignoredApps: [String] = [] {
         didSet {
-            // MARK: Änderungen sofort speichern
+            // Persist changes immediately.
             UserDefaults.standard.set(ignoredApps, forKey: "ignoredApps")
-            // MARK: Overlay ggf. sofort anpassen
+            // Refresh the overlay immediately.
             updateFrontmostWindow()
         }
     }
@@ -577,7 +577,6 @@ final class BlurOverlayManager: ObservableObject {
         }
     }
 
-    private var mouseMoveMonitor: Any?
     private var mouseDownMonitor: Any?
     private var localMouseDownMonitor: Any?
     private var focusClickEventTap: CFMachPort?
@@ -592,14 +591,11 @@ final class BlurOverlayManager: ObservableObject {
     private var flashlightTimer: DispatchSourceTimer?
     private var flashlightIdleTimer: DispatchSourceTimer?
     private var flashlightCurrentPositions: [CGDirectDisplayID: CGPoint] = [:]
-    private var flashlightTargetPositions: [CGDirectDisplayID: CGPoint] = [:]
     private var flashlightFPS: Int = 60 { didSet { restartFlashlightTimerIfNeeded() } }
     private var flashlightSmoothing: CGFloat = 0.3 // 0..1, higher = more responsive
     private let flashlightEpsilon: CGFloat = 0.75
 
-    // Throttling and active-screen tracking for flashlight updates
-    private var isCoalescingMouse = false
-    private let flashlightUpdateInterval: TimeInterval = 1.0 / 60.0 // ~60 FPS
+    // Active-screen tracking for flashlight updates
     private var activeFlashlightScreenID: CGDirectDisplayID?
     private var lastDesiredFPS: Int = 60
     private var lastFPSChangeTime: CFTimeInterval = CACurrentMediaTime()
@@ -654,8 +650,8 @@ final class BlurOverlayManager: ObservableObject {
     @Published var isEnabled: Bool = false
     
 
-    // MARK: MARK: Internal Storage
-    // MARK: MARK: - Internal
+    // MARK: Internal Storage
+    // MARK: - Internal
     private var overlayWindows: [CGDirectDisplayID: NSWindow] = [:]
     private var effectViews: [CGDirectDisplayID: CustomBackdropView] = [:]
     private var windowSwitchCrossfadeMasks: [CGDirectDisplayID: CALayer] = [:]
@@ -672,8 +668,8 @@ final class BlurOverlayManager: ObservableObject {
 
     private var keyWindowTimer: Timer?
 
-    // MARK: MARK: Init / Deinit
-    // MARK: MARK: - Init
+    // MARK: Init / Deinit
+    // MARK: - Init
     init() {
         NotificationCenter.default.addObserver(
             self,
@@ -839,7 +835,6 @@ final class BlurOverlayManager: ObservableObject {
     deinit {
         NotificationCenter.default.removeObserver(self)
         removeFocusClickEventTap()
-        if let monitor = mouseMoveMonitor { NSEvent.removeMonitor(monitor) }
         if let monitor = mouseDownMonitor { NSEvent.removeMonitor(monitor) }
         if let monitor = localMouseDownMonitor { NSEvent.removeMonitor(monitor) }
         if let monitor = modifierFlagsMonitor { NSEvent.removeMonitor(monitor) }
@@ -849,7 +844,7 @@ final class BlurOverlayManager: ObservableObject {
         keyWindowTimer?.invalidate()
     }
 
-    // MARK: MARK: Enable / Disable
+    // MARK: Enable / Disable
     private let overlayQueue = DispatchQueue(label: "com.mexelrobi.BlurOverlayQueue")
 
     func enable() {
@@ -908,7 +903,7 @@ final class BlurOverlayManager: ObservableObject {
                 windows.forEach { $0.animator().alphaValue = 0 }
             }
         }
-        // MARK: "Warten" auf anderem Thread
+        // Wait on the background queue for the fade-out to finish.
         overlayQueue.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             guard let self = self else { return }
             DispatchQueue.main.async {
@@ -935,7 +930,7 @@ final class BlurOverlayManager: ObservableObject {
     }
 
 
-    // MARK: MARK: Defaults
+    // MARK: Defaults
     private func loadDefaults() {
         let d = UserDefaults.standard
         grainIntensity = CGFloat(d.double(forKey: "grainIntensity"))
@@ -1022,7 +1017,7 @@ final class BlurOverlayManager: ObservableObject {
     }
 
 
-    // MARK: MARK: System UI
+    // MARK: System UI
     private func applySystemUIState() {
         setSystemUIState(
             dock: appHidesDock,
@@ -1075,7 +1070,7 @@ final class BlurOverlayManager: ObservableObject {
     }
 
 
-    // MARK: MARK: Updates
+    // MARK: Updates
     func updateOverlays() {
         updateBlurStrength()
         updateColorLayers()
@@ -1337,16 +1332,9 @@ final class BlurOverlayManager: ObservableObject {
                 }
                 flashlightPositions.removeAll()
                 flashlightCurrentPositions.removeAll()
-                flashlightTargetPositions.removeAll()
                 activeFlashlightScreenID = nil
             }
         }
-    }
-
-    private func stopFlashlightMonitoring() {
-        if let monitor = mouseMoveMonitor { NSEvent.removeMonitor(monitor); mouseMoveMonitor = nil }
-        stopFlashlightTimer()
-        stopFlashlightIdleChecker()
     }
 
     private func teardownFlashlight() {
@@ -1362,7 +1350,6 @@ final class BlurOverlayManager: ObservableObject {
         flashlightMasks.removeAll()
         flashlightPositions.removeAll()
         flashlightCurrentPositions.removeAll()
-        flashlightTargetPositions.removeAll()
         activeFlashlightScreenID = nil
         // Ensure timers are stopped
         stopFlashlightTimer()
@@ -1388,7 +1375,6 @@ final class BlurOverlayManager: ObservableObject {
         // Convert global -> window -> view
         let windowPoint = window.convertPoint(fromScreen: global)
         let targetLocal = effect.convert(windowPoint, from: nil)
-        flashlightTargetPositions[id] = targetLocal
 
         // Initialize current position if needed
         let current = flashlightCurrentPositions[id] ?? targetLocal
@@ -1476,7 +1462,7 @@ final class BlurOverlayManager: ObservableObject {
         applyMaskComposition(for: id, effect: effect)
     }
 
-    // MARK: MARK: Overlay Creation
+    // MARK: Overlay Creation
     private func createOrUpdateOverlays() {
         for screen in NSScreen.screens {
             guard let id = screen.deviceDescription[.init("NSScreenNumber")] as? CGDirectDisplayID else { continue }
@@ -1593,7 +1579,7 @@ final class BlurOverlayManager: ObservableObject {
             ?? 2
     }
 
-    // MARK: MARK: Frontmost Handling
+    // MARK: Frontmost Handling
     private func startKeyWindowPolling() {
         guard keyWindowTimer == nil else { return }
         keyWindowTimer?.invalidate()
@@ -1608,8 +1594,6 @@ final class BlurOverlayManager: ObservableObject {
     private var lastVisibleBundleIDs: Set<String> = []
     private var lastBroughtGroupToFrontForIDs: Set<String> = []
     private var lastOverlayVisibility: Bool?
-    private var pendingEmptyBundleID: String?
-    private var emptyBundleCheckID: UUID?
 
     private func raiseWindowsForGroup(visibleBundleIDs: Set<String>, keepingFrontmost frontApp: NSRunningApplication) {
         for app in NSWorkspace.shared.runningApplications {
@@ -1633,7 +1617,7 @@ final class BlurOverlayManager: ObservableObject {
         )
     }
 
-    private func updateFrontmostWindow(forceEmptyBundleID: String? = nil) {
+    private func updateFrontmostWindow() {
         guard isEnabled, let frontApp = NSWorkspace.shared.frontmostApplication else { return }
         let bundleID = frontApp.bundleIdentifier ?? ""
         let isIgnored = bundleID == "com.apple.finder"
@@ -1647,53 +1631,43 @@ final class BlurOverlayManager: ObservableObject {
         var visibleBundleIDs: Set<String> = []
 
         if !isIgnored {
-            if bundleID == "com.mexelrobi.Blurrius" {
-                shouldShowOverlay = true
-                overlayWindows.values.forEach { $0.orderFrontRegardless() }
-                pendingEmptyBundleID = nil
-                emptyBundleCheckID = nil
-            } else {
-                visibleBundleIDs = groupBundleIDs(for: bundleID)
-                if visibleBundleIDs != lastVisibleBundleIDs {
-                    lastBroughtGroupToFrontForIDs = []
-                }
-                if visibleBundleIDs.count > 1,
-                   visibleBundleIDs != lastBroughtGroupToFrontForIDs {
-                    lastBroughtGroupToFrontForIDs = visibleBundleIDs
-                    raiseWindowsForGroup(visibleBundleIDs: visibleBundleIDs, keepingFrontmost: frontApp)
-                }
-                let visibleProcessIDs = Set(NSWorkspace.shared.runningApplications.compactMap { app -> pid_t? in
-                    guard let runningBundleID = app.bundleIdentifier,
-                          visibleBundleIDs.contains(runningBundleID) else { return nil }
-                    return app.processIdentifier
-                })
-                let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-                let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
-                let matchingWindows = windows.filter {
-                    guard let pid = $0[kCGWindowOwnerPID as String] as? pid_t,
-                          visibleProcessIDs.contains(pid),
-                          (($0[kCGWindowAlpha as String] as? Double) ?? 0) > 0,
-                          (($0[kCGWindowLayer as String] as? Int) ?? 0) == 0 else { return false }
-                    return true
-                }
-
-                shouldShowOverlay = !matchingWindows.isEmpty
-                highestGroupWindowNumber = matchingWindows.first?[kCGWindowNumber as String] as? Int
-                relativeWindowNumber = matchingWindows.last?[kCGWindowNumber as String] as? Int
-                let visibleWindowBounds = matchingWindows.compactMap { window -> CGRect? in
-                    guard let bounds = window[kCGWindowBounds as String] as? NSDictionary else { return nil }
-                    var rect = CGRect.zero
-                    guard CGRectMakeWithDictionaryRepresentation(bounds, &rect), !rect.isEmpty else { return nil }
-                    return rect
-                }
-                matchingWindowBounds = visibleWindowBounds
-                activeWindowBounds = visibleWindowBounds.reduce(nil as CGRect?) { partial, rect in
-                    partial.map { $0.union(rect) } ?? rect
-                }
+            visibleBundleIDs = groupBundleIDs(for: bundleID)
+            if visibleBundleIDs != lastVisibleBundleIDs {
+                lastBroughtGroupToFrontForIDs = []
             }
-        } else {
-            pendingEmptyBundleID = nil
-            emptyBundleCheckID = nil
+            if visibleBundleIDs.count > 1,
+               visibleBundleIDs != lastBroughtGroupToFrontForIDs {
+                lastBroughtGroupToFrontForIDs = visibleBundleIDs
+                raiseWindowsForGroup(visibleBundleIDs: visibleBundleIDs, keepingFrontmost: frontApp)
+            }
+            let visibleProcessIDs = Set(NSWorkspace.shared.runningApplications.compactMap { app -> pid_t? in
+                guard let runningBundleID = app.bundleIdentifier,
+                      visibleBundleIDs.contains(runningBundleID) else { return nil }
+                return app.processIdentifier
+            })
+            let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+            let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+            let matchingWindows = windows.filter {
+                guard let pid = $0[kCGWindowOwnerPID as String] as? pid_t,
+                      visibleProcessIDs.contains(pid),
+                      (($0[kCGWindowAlpha as String] as? Double) ?? 0) > 0,
+                      (($0[kCGWindowLayer as String] as? Int) ?? 0) == 0 else { return false }
+                return true
+            }
+
+            shouldShowOverlay = !matchingWindows.isEmpty
+            highestGroupWindowNumber = matchingWindows.first?[kCGWindowNumber as String] as? Int
+            relativeWindowNumber = matchingWindows.last?[kCGWindowNumber as String] as? Int
+            let visibleWindowBounds = matchingWindows.compactMap { window -> CGRect? in
+                guard let bounds = window[kCGWindowBounds as String] as? NSDictionary else { return nil }
+                var rect = CGRect.zero
+                guard CGRectMakeWithDictionaryRepresentation(bounds, &rect), !rect.isEmpty else { return nil }
+                return rect
+            }
+            matchingWindowBounds = visibleWindowBounds
+            activeWindowBounds = visibleWindowBounds.reduce(nil as CGRect?) { partial, rect in
+                partial.map { $0.union(rect) } ?? rect
+            }
         }
 
         if let number = relativeWindowNumber {
@@ -1701,7 +1675,7 @@ final class BlurOverlayManager: ObservableObject {
                 overlayWindows.values.forEach { $0.order(.below, relativeTo: number) }
                 lastFrontmostWindowNumber = number
             }
-        } else if pendingEmptyBundleID == nil {
+        } else {
             lastFrontmostWindowNumber = nil
         }
 
@@ -1827,7 +1801,7 @@ final class BlurOverlayManager: ObservableObject {
         }
     }
 
-    // MARK: MARK: Rebuild Overlays
+    // MARK: Rebuild Overlays
     @objc private func rebuildOverlays() {
         guard isEnabled, !isTransitioning else { return }
         isTransitioning = true

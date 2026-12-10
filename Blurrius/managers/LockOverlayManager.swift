@@ -17,7 +17,6 @@ final class LockOverlayManager {
     private var hasFinished: Bool = false
     private var overlayWindows: [CGDirectDisplayID: BorderlessWindow] = [:]
     private var isShowing: Bool = false
-    private var lastDuration: Int = 0
     private var endDate: Date? = nil
     private var activeConfiguration: FocusModeOverlayConfiguration = .default
 
@@ -71,7 +70,6 @@ final class LockOverlayManager {
         activeConfiguration = normalizedConfiguration
         endDate = Date().addingTimeInterval(TimeInterval(normalizedConfiguration.duration))
         startBlockingInput()
-        lastDuration = normalizedConfiguration.duration
         // Ensure a window exists and is sized for every screen
         for screen in screens {
             let window = ensureWindow(for: screen)
@@ -301,7 +299,6 @@ final class LockOverlayManager {
         // Reset state flags
         isShowing = false
         hasFinished = true
-        lastDuration = 0
     }
     
     /// Reloads the overlay state, refreshing windows and input blocking according to current endDate and state.

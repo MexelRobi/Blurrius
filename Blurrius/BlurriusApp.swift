@@ -5,22 +5,22 @@ import AppKit
 import Cocoa
 @preconcurrency import Combine
 
-// MARK: MARK: - Globals
+// MARK: - Globals
 private var globalOverlayManager: BlurOverlayManager?
 
-// MARK: MARK: - C API
+// MARK: - C API
 
 @_cdecl("BlurriusRestoreSystemUI")
 public func BlurriusRestoreSystemUI() {
     globalOverlayManager?.restoreOriginalSystemUIState()
 }
 
-// MARK: MARK: - App Entry
+// MARK: - App Entry
 
 @main
 struct BlurriusApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    // MARK: MARK: Scene
+    // MARK: Scene
     var body: some Scene {
         Settings {
             Text("Blurrius is running in the menu bar.")
@@ -30,12 +30,12 @@ struct BlurriusApp: App {
 }
 
 
-// MARK: MARK: - AppDelegate
+// MARK: - AppDelegate
 
 class AppDelegate: NSObject, NSApplicationDelegate {
-    // MARK: MARK: Properties
+    // MARK: Properties
     var statusItem: NSStatusItem!
-    let LockoverlayManager = LockOverlayManager.shared
+    let lockOverlayManager = LockOverlayManager.shared
     let overlayManager = BlurOverlayManager()
     var hotkeyManager: GlobalHotkeyManager!
     let accessibilityManager = AccessibilityManager()
@@ -45,10 +45,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastAlertedVersion: String?
 
     var panelWindow: NSWindow?
-    var hostingController: NSHostingController<BlurSettingsMenu>?
     private var suppressNextPanelOpenUntil: Date?
 
-    // MARK: MARK: Lifecycle
+    // MARK: Lifecycle
     func applicationDidFinishLaunching(_ notification: Notification) {
         overlayManager.restoreOriginalSystemUIState()
         NSApp.mainMenu = NSMenu()
@@ -121,7 +120,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         
-        LockoverlayManager.blurManager = overlayManager
+        lockOverlayManager.blurManager = overlayManager
         globalOverlayManager = overlayManager
         atexit(BlurriusRestoreSystemUI)
     }
@@ -131,13 +130,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             guard let action = FocusModeURLParser.parse(url: url) else { continue }
             switch action {
             case .hide:
-                LockoverlayManager.hide()
+                lockOverlayManager.hide()
             case .show(let configuration):
-                guard !LockoverlayManager.isFocusActive else {
+                guard !lockOverlayManager.isFocusActive else {
                     print("Ignored focus URL while a focus session is already active: \(url.absoluteString)")
                     continue
                 }
-                LockoverlayManager.show(configuration: configuration)
+                lockOverlayManager.show(configuration: configuration)
             }
         }
     }
@@ -146,22 +145,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         overlayManager.restoreOriginalSystemUIState()
     }
     
-    // MARK: MARK: Updates
+    // MARK: Updates
     func startHourlyUpdateLoop() {
         func scheduleNext() {
             // MARK: Avoid overlapping checks
             if self.isCheckingForUpdates { return }
-            // MARK: Prüfe nur, wenn Auto-Update aktiviert ist
+            // Check for updates only when automatic updates are enabled.
             if self.autoCheckUpdates {
                 self.checkForUpdates()
             }
-            // MARK: 1 Stunde später erneut planen
+            // Schedule the next check in one hour.
             DispatchQueue.global(qos: .background).asyncAfter(deadline: .now() + 3600) {
                 scheduleNext()
             }
         }
         
-        // MARK: Erste Ausführung sofort oder verzögert starten
+        // Start the first check immediately or after a delay.
         scheduleNext()
     }
     
@@ -191,7 +190,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     
-    // MARK: MARK: Panel Handling
+    // MARK: Panel Handling
 
     @objc private func togglePanel() {
         if panelWindow == nil || panelWindow?.isVisible == false {
@@ -202,7 +201,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             suppressNextPanelOpenUntil = nil
             showPanel()
             overlayManager.settingsMenuReloadID = UUID()
-            LockoverlayManager.clearRuntimeCaches()
+            lockOverlayManager.clearRuntimeCaches()
         } else {
             closePanel()
         }

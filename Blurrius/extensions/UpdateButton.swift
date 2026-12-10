@@ -54,7 +54,7 @@ struct UpdateButton: View {
                     isChecking = false
                     DispatchQueue.main.async {
                     let alert = NSAlert()
-                    alert.messageText = NSLocalizedString("No updates available", comment: "Alert title when no update is found")
+                    alert.messageText = NSLocalizedString("No Updates Available", comment: "Alert title when no update is found")
                     alert.informativeText = NSLocalizedString("You are already using the latest version.", comment: "Alert description when no update is found")
                     alert.alertStyle = .informational
                     alert.addButton(withTitle: NSLocalizedString("OK", comment: "OK button title"))

@@ -10,9 +10,9 @@ import Foundation
 import Cocoa
 @preconcurrency import Combine
 
-// MARK: MARK: - AccessibilityManager & Error
+// MARK: - AccessibilityManager & Error
 
-// MARK: MARK: Error
+// MARK: Error
 private enum AccessibilityError: Error, LocalizedError {
     case accessibilityPermissionNotGranted
     var errorDescription: String? {
@@ -23,12 +23,12 @@ private enum AccessibilityError: Error, LocalizedError {
     }
 }
 
-// MARK: MARK: Manager
+// MARK: Manager
 nonisolated final class AccessibilityManager: @unchecked Sendable {
-    // MARK: MARK: Callbacks
+    // MARK: Callbacks
     var onPermissionChange: (() -> Void)?
 
-    // MARK: MARK: Permission Checks
+    // MARK: Permission Checks
     static func checkAccessibilityPermission() throws {
         try self.requestPermissionHelper(displayPrompt: false)
     }
@@ -49,7 +49,7 @@ nonisolated final class AccessibilityManager: @unchecked Sendable {
         }
     }
 
-    // MARK: MARK: Combine
+    // MARK: Combine
     private var cancellable: AnyCancellable?
     private var trustCheckTimer: Timer?
     private var lastTrusted: Bool?

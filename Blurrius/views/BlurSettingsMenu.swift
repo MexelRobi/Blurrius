@@ -274,13 +274,12 @@ struct SettingsBackdropView: NSViewRepresentable {
 
 
 
-// MARK: MARK: - BlurSettingsMenu
+// MARK: - BlurSettingsMenu
 struct BlurSettingsMenu: View {
-    // MARK: MARK: Properties
+    // MARK: Properties
     @ObservedObject var manager: BlurOverlayManager
     @AppStorage("autoCheckUpdates") private var autoCheckUpdates: Bool = true
     @State private var isChecking = false
-    @State private var refresh = false
     
     let presetColors: [NSColor] = [
         .systemBlue,
@@ -311,7 +310,7 @@ struct BlurSettingsMenu: View {
         isAXTrusted = trusted
     }
     
-    // MARK: MARK: Body
+    // MARK: Body
     var body: some View {
         ScrollView {
             if !isAXTrusted {
@@ -319,9 +318,9 @@ struct BlurSettingsMenu: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(.yellow)
-                    Text("No Permission")
+                    Text("Accessibility Permission Required")
                         .font(.headline)
-                    Text("Allow Accessibility")
+                    Text("Grant Accessibility permission to enable window tracking and global hotkeys.")
                         .font(.subheadline)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
@@ -335,7 +334,6 @@ struct BlurSettingsMenu: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
                     }
-                    .buttonBorderShape(.capsule)
                     .buttonStyle(.borderedProminent)
                 }
                 .padding(24)
@@ -350,7 +348,7 @@ struct BlurSettingsMenu: View {
                     
                     VStack(alignment: .leading, spacing: 8) {
                         
-                        // MARK: MARK: Top Controls
+                        // MARK: Top Controls
                         HStack(alignment: .center) {
                             VStack(alignment: .leading, spacing: 4) {
                                 if manager.isEnabled {
@@ -398,14 +396,14 @@ struct BlurSettingsMenu: View {
                         }
                         .clipShape(RoundedRectangle(cornerRadius: 50, style: .continuous))
                         
-                        // MARK: MARK: Current App Toggle
+                        // MARK: Current App Toggle
                         CurrentAppToggle(manager: manager)
                             .padding(10)
                             .padding(.horizontal)
                             .frame(height: 50)
                             .cardStyle(cornerRadius: 50, padding: 0)
                         
-                        // MARK: MARK: Sliders & Colors
+                        // MARK: Sliders & Colors
                         VStack(alignment: .leading, spacing: 12) {
                             
                             VStack(alignment: .leading) {
@@ -479,7 +477,7 @@ struct BlurSettingsMenu: View {
                                     }
                                     .contentShape(Rectangle())
                                     .onTapGesture {
-                                        withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
+                                        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
                                             isColorSettingsExpanded = true
                                         }
                                     }
@@ -489,7 +487,7 @@ struct BlurSettingsMenu: View {
                                     VStack(alignment: .leading, spacing: 12) {
                                         HStack {
                                             Button(action: {
-                                                withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
+                                                withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
                                                     isColorSettingsExpanded = false
                                                 }
                                             }) {
@@ -514,7 +512,7 @@ struct BlurSettingsMenu: View {
                                                         .onTapGesture {
                                                             manager.overlayColor = color.withAlphaComponent(CGFloat(opacity))
                                                             manager.updateOverlays()
-                                                            withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
+                                                            withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
                                                                 isColorSettingsExpanded = false
                                                             }
                                                         }
@@ -617,7 +615,7 @@ struct BlurSettingsMenu: View {
                     .animation(.easeInOut(duration: 0.25), value: isMoreSettingsExpanded)
                     
                     
-                    // MARK: MARK: More Settings
+                    // MARK: More Settings
                     VStack(alignment: .leading, spacing: 12) {
                         
                         // Collapsed header container
@@ -640,7 +638,7 @@ struct BlurSettingsMenu: View {
                         .cardStyle(cornerRadius: 30)
                         .contentShape(Rectangle())
                         .onTapGesture {
-                            withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
+                            withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
                                 isMoreSettingsExpanded = true
                             }
                         }
@@ -655,7 +653,7 @@ struct BlurSettingsMenu: View {
                             // MARK: Back Button
                             HStack {
                                 Button(action: {
-                                    withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
+                                    withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
                                         isMoreSettingsExpanded = false
                                     }
                                 }) {
@@ -697,7 +695,7 @@ struct BlurSettingsMenu: View {
                             }
                             .cardStyle(cornerRadius: 30)
                             
-                            // MARK:ignored Apps
+                            // MARK: Ignored Apps
                             VStack(alignment: .leading, spacing: 8) {
                                 SettingsSectionHeader(icon: "app.dashed", title: "Ignored Apps") {
                                     SettingsAddButton {
@@ -733,7 +731,7 @@ struct BlurSettingsMenu: View {
                                             Text(appName)
                                                 .lineLimit(1)
                                         } else {
-                                            // MARK: Fallback wenn App nicht gefunden wird
+                                            // Show the bundle identifier if the app cannot be found.
                                             Text(bundleID)
                                         }
                                         Spacer()
@@ -758,7 +756,7 @@ struct BlurSettingsMenu: View {
                                     }
                                     .contentShape(Rectangle())
                                     .onTapGesture {
-                                        withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
+                                        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
                                             isDockSettingsExpanded = true
                                         }
                                     }
@@ -773,7 +771,7 @@ struct BlurSettingsMenu: View {
                                     }
                                     .contentShape(Rectangle())
                                     .onTapGesture {
-                                        withAnimation(.bouncy(duration: 0.25, extraBounce: 0.1)) {
+                                        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
                                             isDockSettingsExpanded = false
                                         }
                                     }
@@ -788,14 +786,14 @@ struct BlurSettingsMenu: View {
                                             manager.appHidesMenuBar = false
                                         }
                                         DockSelectionRow(
-                                            title: "Hide dock",
+                                            title: "Hide Dock",
                                             isSelected: manager.appHidesDock && !manager.appHidesMenuBar
                                         ) {
                                             manager.appHidesDock = true
                                             manager.appHidesMenuBar = false
                                         }
                                         DockSelectionRow(
-                                            title: "Hide menubar",
+                                            title: "Hide Menu Bar",
                                             isSelected: !manager.appHidesDock && manager.appHidesMenuBar
                                         ) {
                                             manager.appHidesDock = false
@@ -814,7 +812,7 @@ struct BlurSettingsMenu: View {
                                 .cardStyle(cornerRadius: 30)
                             }
                             
-                            // MARK: Flashlight (Taschenlampe)
+                            // MARK: Flashlight
                             VStack(alignment: .leading, spacing: 10) {
                                 SettingsSectionHeader(icon: "flashlight.on.fill", title: "Flashlight") {
                                     Toggle("On", isOn: $manager.isFlashlightEnabled)

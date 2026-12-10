@@ -11,7 +11,7 @@ import Foundation
 
 struct FocusModeWidget: View {
     
-    // Countdown-Dauer in Sekunden
+    // Countdown duration in seconds.
     @State private var duration: Int = 60
 
     @State private var hoursText: String = "00"
@@ -100,9 +100,9 @@ struct FocusModeWidget: View {
                     }
                     .font(.system(size: 17, weight: .regular, design: .monospaced))
                     .onAppear { syncTextsFromDuration() }
-                    .onChange(of: duration) { _, _ in syncTextsFromDuration() }
+                    .onChange(of: duration) { _ in syncTextsFromDuration() }
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Duration in hours, minutes and seconds")
+                    .accessibilityLabel("Duration in hours, minutes, and seconds")
                     
                     
                     
@@ -125,7 +125,7 @@ struct FocusModeWidget: View {
                     
                 }
             }
-            .buttonBorderShape(.circle)
+            .clipShape(Circle())
             .buttonStyle(.borderedProminent)
         
         
