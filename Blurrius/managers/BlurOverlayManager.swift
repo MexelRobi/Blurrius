@@ -159,9 +159,11 @@ override var isOpaque: Bool { false }
 
 override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-override func mouseDown(with event: NSEvent) {
-    onBlurredAreaMouseDown?(NSEvent.mouseLocation)
-}
+    override func mouseDown(with event: NSEvent) {
+        guard event.clickCount == 1 else { return }
+        onBlurredAreaMouseDown?(NSEvent.mouseLocation)
+    }
+
 
 override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
@@ -693,75 +695,82 @@ init() {
     loadDefaults()
 }
 
-private func handleBlurredAreaClick(at cocoaPoint: CGPoint) {
-    guard lastOverlayVisibility == true else { return }
-    guard !NSApp.windows.contains(where: { window in
-        window.canBecomeKey && window.isVisible && !(window is PassiveOverlayPanel)
-    }) else { return }
+    private func handleBlurredAreaClick(at cocoaPoint: CGPoint) {
+        guard lastOverlayVisibility == true else { return }
+        guard !NSApp.windows.contains(where: { window in
+            window.canBecomeKey && window.isVisible && !(window is PassiveOverlayPanel)
+        }) else { return }
 
-    let primaryScreenHeight = NSScreen.screens.first?.frame.height ?? 0
-    let location = CGPoint(x: cocoaPoint.x, y: primaryScreenHeight - cocoaPoint.y)
+        let primaryScreenHeight = NSScreen.screens.first?.frame.height ?? 0
+        let location = CGPoint(x: cocoaPoint.x, y: primaryScreenHeight - cocoaPoint.y)
 
-    let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-    let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
-    let appBundleID = Bundle.main.bundleIdentifier
-    var targetWindow: [String: Any]?
-    var targetPID: pid_t?
-    var targetApp: NSRunningApplication?
-    var targetBundleID: String?
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+        let myPID = ProcessInfo.processInfo.processIdentifier
 
-    for window in windows {
-        guard ((window[kCGWindowLayer as String] as? Int) == 0),
-              ((window[kCGWindowAlpha as String] as? Double) ?? 0) > 0,
-              let bounds = window[kCGWindowBounds as String] as? NSDictionary else { continue }
-        var rect = CGRect.zero
-        guard CGRectMakeWithDictionaryRepresentation(bounds, &rect), rect.contains(location) else { continue }
-        guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
-              let app = NSRunningApplication(processIdentifier: pid),
-              let bundleID = app.bundleIdentifier else { continue }
-        guard bundleID != "com.apple.finder",
-              bundleID != appBundleID,
-              !ignoredApps.contains(bundleID) else { continue }
-        targetWindow = window
-        targetPID = pid
-        targetApp = app
-        targetBundleID = bundleID
-        break
+        var targetWindow: [String: Any]?
+        var targetPID: pid_t?
+        var targetApp: NSRunningApplication?
+        var targetBundleID: String?
+
+        for window in windows {
+            guard ((window[kCGWindowLayer as String] as? Int) == 0),
+                  ((window[kCGWindowAlpha as String] as? Double) ?? 0) > 0,
+                  let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+                  pid != myPID, // <-- Blurrius' eigenes PassiveOverlayPanel überspringen!
+                  let bounds = window[kCGWindowBounds as String] as? NSDictionary else { continue }
+
+            var rect = CGRect.zero
+            guard CGRectMakeWithDictionaryRepresentation(bounds, &rect), rect.contains(location) else { continue }
+            guard let app = NSRunningApplication(processIdentifier: pid),
+                  let bundleID = app.bundleIdentifier else { continue }
+
+            // Wenn das oberste fremde Fenster der Desktop (Finder) ist: abbrechen -> Finder aktivieren
+            if bundleID == "com.apple.finder" {
+                break
+            }
+
+            // Ignored Apps überspringen
+            if ignoredApps.contains(bundleID) { continue }
+
+            targetWindow = window
+            targetPID = pid
+            targetApp = app
+            targetBundleID = bundleID
+            break
+        }
+
+        guard let targetWindow,
+              let targetPID,
+              let targetApp,
+              let targetBundleID,
+              !lastVisibleBundleIDs.contains(targetBundleID) else {
+            NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == "com.apple.finder" }?
+                .activate()
+            return
+        }
+
+        let boundsDictionary = targetWindow[kCGWindowBounds as String] as? NSDictionary
+        var targetBounds = CGRect.zero
+        guard let boundsDictionary,
+              CGRectMakeWithDictionaryRepresentation(boundsDictionary, &targetBounds) else { return }
+
+        lastMouseClickTime = CACurrentMediaTime()
+
+        if #available(macOS 14.0, *) {
+            NSApp.yieldActivation(to: targetApp)
+        }
+        targetApp.activate()
+        let targetAppElement = AXUIElementCreateApplication(targetPID)
+        AXUIElementSetAttributeValue(
+            targetAppElement,
+            kAXFrontmostAttribute as CFString,
+            kCFBooleanTrue
+        )
+
+        raiseAccessibilityWindow(processIdentifier: targetPID, matching: targetBounds, clickLocation: location)
     }
 
-    guard let targetWindow,
-          let targetPID,
-          let targetApp,
-          let targetBundleID,
-          !lastVisibleBundleIDs.contains(targetBundleID) else { return }
-
-    let boundsDictionary = targetWindow[kCGWindowBounds as String] as? NSDictionary
-    var targetBounds = CGRect.zero
-    guard let boundsDictionary,
-          CGRectMakeWithDictionaryRepresentation(boundsDictionary, &targetBounds) else { return }
-
-    lastMouseClickTime = CACurrentMediaTime()
-
-    if let targetWindowNumber = targetWindow[kCGWindowNumber as String] as? Int {
-        overlayWindows.values.forEach { $0.order(.above, relativeTo: targetWindowNumber) }
-    }
-
-    
-    if #available(macOS 14.0, *) {
-        NSApp.yieldActivation(to: targetApp)
-    }
-    targetApp.activate(options: .activateIgnoringOtherApps)
-    let targetAppElement = AXUIElementCreateApplication(targetPID)
-    AXUIElementSetAttributeValue(
-        targetAppElement,
-        kAXFrontmostAttribute as CFString,
-        kCFBooleanTrue
-    )
-
-    raiseAccessibilityWindow(processIdentifier: targetPID, matching: targetBounds, clickLocation: location)
-    updateFrontmostWindow()
-
-}
 
 private func raiseAccessibilityWindow(processIdentifier: pid_t, matching targetBounds: CGRect, clickLocation: CGPoint) {
     let appElement = AXUIElementCreateApplication(processIdentifier)
@@ -1471,7 +1480,7 @@ private func createOrUpdateOverlays() {
                 defer: false,
                 screen: screen
             )
-            w.becomesKeyOnlyIfNeeded = true
+            w.becomesKeyOnlyIfNeeded = false
             w.isOpaque = false
             w.backgroundColor = .clear
             
@@ -1599,6 +1608,7 @@ private var lastHighestWindowNumber: Int?
 private var lastVisibleBundleIDs: Set<String> = []
 private var lastBroughtGroupToFrontForIDs: Set<String> = []
 private var lastOverlayVisibility: Bool?
+private var pendingRelativeWindowNumber: Int?
 
 func setSettingsPreviewing(_ active: Bool) {
     previewEndWorkItem?.cancel()
@@ -1668,6 +1678,7 @@ private func updateFrontmostWindow() {
     var relativeWindowNumber: Int?
     var highestGroupWindowNumber: Int?
     var matchingWindowBounds: [CGRect] = []
+    var matchingWindowNumbers: [Int] = []
     var activeWindowBounds: CGRect?
     var visibleBundleIDs: Set<String> = []
 
@@ -1730,6 +1741,7 @@ private func updateFrontmostWindow() {
         }
 
         shouldShowOverlay = !matchingWindows.isEmpty
+        matchingWindowNumbers = matchingWindows.compactMap { $0[kCGWindowNumber as String] as? Int }
         highestGroupWindowNumber = matchingWindows.first?[kCGWindowNumber as String] as? Int
         relativeWindowNumber = matchingWindows.last?[kCGWindowNumber as String] as? Int
         let visibleWindowBounds = matchingWindows.compactMap { window -> CGRect? in
@@ -1745,12 +1757,33 @@ private func updateFrontmostWindow() {
     }
 
     if let number = relativeWindowNumber {
-        if number != lastFrontmostWindowNumber {
+        let isSameVisibleGroup = !visibleBundleIDs.isEmpty && visibleBundleIDs == lastVisibleBundleIDs
+        if !isSameVisibleGroup {
+            pendingRelativeWindowNumber = nil
+        }
+
+        if number == lastFrontmostWindowNumber {
+            pendingRelativeWindowNumber = nil
+        } else if !isSameVisibleGroup {
             overlayWindows.values.forEach { $0.order(.below, relativeTo: number) }
             lastFrontmostWindowNumber = number
+        } else {
+            let movedLowerInCurrentOrder = lastFrontmostWindowNumber.flatMap { previous in
+                isWindow(number, lowerThan: previous, in: matchingWindowNumbers)
+            } ?? false
+
+            if movedLowerInCurrentOrder || pendingRelativeWindowNumber == number {
+                overlayWindows.values.forEach { $0.order(.below, relativeTo: number) }
+                lastFrontmostWindowNumber = number
+                pendingRelativeWindowNumber = nil
+            } else {
+                // Require one stable tick before accepting an upward jump during same-group reordering.
+                pendingRelativeWindowNumber = number
+            }
         }
     } else {
         lastFrontmostWindowNumber = nil
+        pendingRelativeWindowNumber = nil
     }
 
     if shouldShowOverlay, let highestGroupWindowNumber {
@@ -1778,7 +1811,7 @@ private func updateFrontmostWindow() {
                 )
                 transitionTriggerPID = focusedPID
                 transitionTriggerTime = now
-            } else {
+            } else if !windowSwitchCrossfadeMasks.isEmpty {
                 clearActiveWindowSwitchTransition()
             }
         }
@@ -1808,6 +1841,14 @@ private func updateFrontmostWindow() {
         lastBroughtGroupToFrontForIDs = []
     }
     lastVisibleBundleIDs = visibleBundleIDs
+}
+
+private func isWindow(_ candidate: Int, lowerThan reference: Int, in zOrderedWindowNumbers: [Int]) -> Bool {
+    guard let candidateIndex = zOrderedWindowNumbers.firstIndex(of: candidate),
+          let referenceIndex = zOrderedWindowNumbers.firstIndex(of: reference) else {
+        return false
+    }
+    return candidateIndex > referenceIndex
 }
 
 private func cocoaScreenRect(from cgRect: CGRect) -> CGRect {
