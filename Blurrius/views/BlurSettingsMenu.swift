@@ -422,11 +422,14 @@ struct BlurSettingsMenu: View {
                                         .font(.headline)
                                         .frame(width: 90, alignment: .leading)
                                     
-                                    Slider(value: $manager.blurStrength, in: 2...80)
+                                    Slider(value: $manager.blurStrength, in: 2...80) { editing in
+                                        manager.setSettingsPreviewing(editing)
+                                    }
                                         .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
                                         .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
                                     HoverResetValueLabel(value: "\(Int(manager.blurStrength)) px") {
                                         manager.blurStrength = 40
+                                        manager.pulseSettingsPreview()
                                     }
                                 }
                             }
@@ -444,11 +447,14 @@ struct BlurSettingsMenu: View {
                                 Text("Saturation")
                                     .font(.headline)
                                     .frame(width: 90, alignment: .leading)
-                                Slider(value: $manager.backdropSaturation, in: 0...2)
+                                Slider(value: $manager.backdropSaturation, in: 0...2) { editing in
+                                    manager.setSettingsPreviewing(editing)
+                                }
                                     .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
                                     .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
                                 HoverResetValueLabel(value: String(format: "%.2f×", Double(manager.backdropSaturation))) {
                                     manager.backdropSaturation = 1.0
+                                    manager.pulseSettingsPreview()
                                 }
                             }
                             
@@ -463,9 +469,15 @@ struct BlurSettingsMenu: View {
                                             .font(.headline)
                                             .frame(width: 90, alignment: .leading)
                                         
-                                        Slider(value: $opacity, in: 0...0.75) { _ in
-                                            manager.overlayColor = manager.overlayColor.withAlphaComponent(CGFloat(opacity))
-                                            manager.updateOverlays()
+                                        Slider(value: Binding(
+                                            get: { opacity },
+                                            set: { newValue in
+                                                opacity = newValue
+                                                manager.overlayColor = manager.overlayColor.withAlphaComponent(CGFloat(newValue))
+                                                manager.updateOverlays()
+                                            }
+                                        ), in: 0...0.75) { editing in
+                                            manager.setSettingsPreviewing(editing)
                                         }
                                         .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
                                         .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
@@ -473,6 +485,7 @@ struct BlurSettingsMenu: View {
                                             opacity = 0.001
                                             manager.overlayColor = manager.overlayColor.withAlphaComponent(0.001)
                                             manager.updateOverlays()
+                                            manager.pulseSettingsPreview()
                                         }
                                     }
                                     .contentShape(Rectangle())
@@ -512,6 +525,7 @@ struct BlurSettingsMenu: View {
                                                         .onTapGesture {
                                                             manager.overlayColor = color.withAlphaComponent(CGFloat(opacity))
                                                             manager.updateOverlays()
+                                                            manager.pulseSettingsPreview()
                                                             withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
                                                                 isColorSettingsExpanded = false
                                                             }
@@ -550,16 +564,25 @@ struct BlurSettingsMenu: View {
                                             manager.grainIntensity = newValue
                                             manager.updateOverlays()
                                         }
-                                    ), in: 0...0.1)
+                                    ), in: 0...0.1) { editing in
+                                        manager.setSettingsPreviewing(editing)
+                                    }
                                     .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
                                     .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
                                     HoverResetValueLabel(value: String(format: "%.2f", Double(manager.grainIntensity))) {
                                         manager.grainIntensity = 0.0
+                                        manager.pulseSettingsPreview()
                                     }
                                 }
                             }
 
-                            Toggle(isOn: $manager.isAmbientModeEnabled) {
+                            Toggle(isOn: Binding(
+                                get: { manager.isAmbientModeEnabled },
+                                set: { isEnabled in
+                                    manager.isAmbientModeEnabled = isEnabled
+                                    manager.pulseSettingsPreview()
+                                }
+                            )) {
                                 HStack(spacing: 13) {
                                     Circle()
                                         .fill(Color.clear)
@@ -594,11 +617,14 @@ struct BlurSettingsMenu: View {
                                     Text("Spread")
                                         .font(.headline)
                                         .frame(width: 90, alignment: .leading)
-                                    Slider(value: $manager.ambientSpread, in: 120...700)
+                                    Slider(value: $manager.ambientSpread, in: 120...700) { editing in
+                                        manager.setSettingsPreviewing(editing)
+                                    }
                                         .foregroundStyle(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
                                         .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
                                     HoverResetValueLabel(value: "\(Int(manager.ambientSpread)) px") {
                                         manager.ambientSpread = 320
+                                        manager.pulseSettingsPreview()
                                     }
                                 }
                                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -837,6 +863,7 @@ struct BlurSettingsMenu: View {
                                     .tint(Color(nsColor: manager.overlayColor.withAlphaComponent(1.0)))
                                     HoverResetValueLabel(value: "\(Int(manager.flashlightRadius)) px") {
                                         manager.flashlightRadius = 120
+                                        manager.pulseSettingsPreview()
                                     }
                                 }
                                 
@@ -934,7 +961,7 @@ struct BlurSettingsMenu: View {
                     height: proxy.size.height
                 )
 
-                SettingsBackdropView(blurRadius: 8, saturation: 1, grainIntensity: 0.00)
+                SettingsBackdropView(blurRadius: 40, saturation: 1, grainIntensity: 0.00)
                     .mask(
                         RoundedRectangle(cornerRadius: corner, style: .continuous)
                             .path(in: rect)

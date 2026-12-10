@@ -593,6 +593,7 @@ private let grainSeed: UInt64 = .random(in: UInt64.min...UInt64.max)
 private var mouseDownMonitor: Any?
 private var localMouseDownMonitor: Any?
 private var lastMouseClickTime: CFTimeInterval = 0
+private var previewEndWorkItem: DispatchWorkItem?
 private var modifierFlagsMonitor: Any?
 private var localModifierFlagsMonitor: Any?
 private var flashlightMasks: [CGDirectDisplayID: SoftFlashlightMaskLayer] = [:]
@@ -659,6 +660,7 @@ private let fpsChangeCooldown: CFTimeInterval = 0.2 // 200 ms
 }
 
 @Published var isEnabled: Bool = false
+@Published var isPreviewingSettings: Bool = false
 
 
 // MARK: Internal Storage
@@ -696,7 +698,6 @@ private func handleBlurredAreaClick(at cocoaPoint: CGPoint) {
     guard !NSApp.windows.contains(where: { window in
         window.canBecomeKey && window.isVisible && !(window is PassiveOverlayPanel)
     }) else { return }
-
 
     let primaryScreenHeight = NSScreen.screens.first?.frame.height ?? 0
     let location = CGPoint(x: cocoaPoint.x, y: primaryScreenHeight - cocoaPoint.y)
@@ -741,6 +742,11 @@ private func handleBlurredAreaClick(at cocoaPoint: CGPoint) {
 
     lastMouseClickTime = CACurrentMediaTime()
 
+    if let targetWindowNumber = targetWindow[kCGWindowNumber as String] as? Int {
+        overlayWindows.values.forEach { $0.order(.above, relativeTo: targetWindowNumber) }
+    }
+
+    
     if #available(macOS 14.0, *) {
         NSApp.yieldActivation(to: targetApp)
     }
@@ -1468,6 +1474,10 @@ private func createOrUpdateOverlays() {
             w.becomesKeyOnlyIfNeeded = true
             w.isOpaque = false
             w.backgroundColor = .clear
+            
+            w.hasShadow = false
+            w.isFloatingPanel = false
+
             w.ignoresMouseEvents = true
             w.level = .normal
             w.collectionBehavior = [
@@ -1590,6 +1600,41 @@ private var lastVisibleBundleIDs: Set<String> = []
 private var lastBroughtGroupToFrontForIDs: Set<String> = []
 private var lastOverlayVisibility: Bool?
 
+func setSettingsPreviewing(_ active: Bool) {
+    previewEndWorkItem?.cancel()
+    previewEndWorkItem = nil
+
+    if active {
+        isPreviewingSettings = true
+        updateFrontmostWindow()
+        return
+    }
+
+    let workItem = DispatchWorkItem { [weak self] in
+        guard let self else { return }
+        self.isPreviewingSettings = false
+        self.previewEndWorkItem = nil
+        self.updateFrontmostWindow()
+    }
+    previewEndWorkItem = workItem
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: workItem)
+}
+
+func pulseSettingsPreview(duration: TimeInterval = 0.65) {
+    previewEndWorkItem?.cancel()
+    isPreviewingSettings = true
+    updateFrontmostWindow()
+
+    let workItem = DispatchWorkItem { [weak self] in
+        guard let self else { return }
+        self.isPreviewingSettings = false
+        self.previewEndWorkItem = nil
+        self.updateFrontmostWindow()
+    }
+    previewEndWorkItem = workItem
+    DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: workItem)
+}
+
 private func raiseWindowsForGroup(visibleBundleIDs: Set<String>, keepingFrontmost frontApp: NSRunningApplication) {
     for app in NSWorkspace.shared.runningApplications {
         guard let appBundleID = app.bundleIdentifier,
@@ -1615,9 +1660,10 @@ private func raiseWindowsForGroup(visibleBundleIDs: Set<String>, keepingFrontmos
 private func updateFrontmostWindow() {
     guard isEnabled, let frontApp = NSWorkspace.shared.frontmostApplication else { return }
     let bundleID = frontApp.bundleIdentifier ?? ""
+    let isPreviewingBlurrius = bundleID == "com.mexelrobi.Blurrius" && isPreviewingSettings
     let isIgnored = bundleID == "com.apple.finder"
-        || bundleID == "com.mexelrobi.Blurrius"
-        || ignoredApps.contains(bundleID)
+        || (bundleID == "com.mexelrobi.Blurrius" && !isPreviewingBlurrius)
+        || (ignoredApps.contains(bundleID) && !isPreviewingBlurrius)
     var shouldShowOverlay = false
     var relativeWindowNumber: Int?
     var highestGroupWindowNumber: Int?
@@ -1625,7 +1671,40 @@ private func updateFrontmostWindow() {
     var activeWindowBounds: CGRect?
     var visibleBundleIDs: Set<String> = []
 
-    if !isIgnored {
+    if isPreviewingBlurrius {
+        if let settingsWindow = NSApp.windows.first(where: {
+            $0.canBecomeKey && $0.isVisible && !($0 is PassiveOverlayPanel)
+        }) {
+            shouldShowOverlay = true
+            relativeWindowNumber = settingsWindow.windowNumber
+
+            let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+            let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+            let settingsIndex = windows.firstIndex {
+                ($0[kCGWindowNumber as String] as? Int) == settingsWindow.windowNumber
+            }
+            let backgroundWindows = settingsIndex.map { Array(windows.dropFirst($0 + 1)) } ?? windows
+            if let backgroundWindow = backgroundWindows.first(where: { window in
+                guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+                      pid != ProcessInfo.processInfo.processIdentifier,
+                      let app = NSRunningApplication(processIdentifier: pid),
+                      let backgroundBundleID = app.bundleIdentifier,
+                      backgroundBundleID != "com.apple.finder",
+                      !ignoredApps.contains(backgroundBundleID),
+                      ((window[kCGWindowAlpha as String] as? Double) ?? 0) > 0,
+                      ((window[kCGWindowLayer as String] as? Int) ?? 0) == 0,
+                      let bounds = window[kCGWindowBounds as String] as? NSDictionary else { return false }
+                var rect = CGRect.zero
+                return CGRectMakeWithDictionaryRepresentation(bounds, &rect) && !rect.isEmpty
+            }),
+               let bounds = backgroundWindow[kCGWindowBounds as String] as? NSDictionary {
+                var rect = CGRect.zero
+                if CGRectMakeWithDictionaryRepresentation(bounds, &rect) {
+                    activeWindowBounds = rect
+                }
+            }
+        }
+    } else if !isIgnored {
         visibleBundleIDs = groupBundleIDs(for: bundleID)
         if visibleBundleIDs != lastVisibleBundleIDs {
             lastBroughtGroupToFrontForIDs = []
@@ -1689,8 +1768,7 @@ private func updateFrontmostWindow() {
                 overlayWindows.values.forEach { $0.order(.below, relativeTo: lowestGroupWindowNumber) }
                 lastFrontmostWindowNumber = lowestGroupWindowNumber
             }
-            let recentMouseClick = lastMouseClickTime > 0 && now - lastMouseClickTime <= 0.6
-            if visibleBundleIDsChanged, !isAmbientModeEnabled, recentMouseClick, !isDuplicateTrigger,
+            if visibleBundleIDsChanged, !isAmbientModeEnabled, !isDuplicateTrigger,
                let lowestGroupWindowNumber = relativeWindowNumber {
                 startWindowSwitchTransition(
                     currentWindowRects: currentWindowRects,
@@ -1713,6 +1791,7 @@ private func updateFrontmostWindow() {
         lastActiveWindowRects = []
         clearActiveWindowSwitchTransition()
     }
+
 
     if lastOverlayVisibility != shouldShowOverlay {
         lastOverlayVisibility = shouldShowOverlay
